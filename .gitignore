@@ -1,0 +1,77 @@
+# Python cache files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+
+# Virtual environments
+venv/
+env/
+.venv/
+*.venv
+ENV/
+
+
+# Environment files (CRITICAL - never commit secrets!)
+.env
+.env.local
+.env.production
+.env.*.local
+
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
+
+# Logs
+*.log
+logs/
+
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*.sublime-project
+*.sublime-workspace
+
+
+# OS-generated files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+
+# MyPy
+.mypy_cache/
+.dmypy.json
+
+
+# Redis
+dump.rdb
+
+
+# Prefect
+.prefect/
+
+
+# Backup files
+*.bak
+*.backup
+
+
+# Temporary files
+*.tmp
+*~
+
+
+# Personal Files
+brainstorm*
