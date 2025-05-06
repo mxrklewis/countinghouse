@@ -46,3 +46,76 @@ dealParams = {
 
 
 
+def run_hubspot():
+    with httpx.Client(headers=headers) as client:
+
+        companyResults = client.get(baseUrl + '/companies', params=companyParams)
+        
+        contactResults = client.get(baseUrl + '/contacts', params=contactParams)
+
+        dealResults = client.get(baseUrl + '/deals', params=dealParams)
+
+    return companyResults, contactResults, dealResults
+
+
+
+
+
+
+
+
+
+"""
+MORE UTILITIES
+"""
+
+def getHubspotProperties():
+
+    propertiesUrl =f'{oauthUrl}/crm/v3/properties/deals'
+
+    return httpx.get(
+        url=propertiesUrl, 
+        headers=headers
+    )
+
+
+
+def getDealAssociationsPerSector(
+        dealId: str,
+        sector: str
+):
+
+    propertiesUrl =f'{oauthUrl}/crm/v3/objects/deals/{dealId}/associations/{sector}'
+
+    response = httpx.get(
+            url=propertiesUrl, 
+            headers=headers
+        )
+    
+    associationData = _handle_response(response)
+
+    associations = associationData.get('data', {}).get('results', [])
+
+    if not associations:
+        return None
+    
+    else:
+        return [ 
+            {'id': association['id'], 
+             'type': 'contact' if association['type'] == 'deal_to_contact' else 'company'}
+                
+            for association in associations]
+    
+
+
+
+def getDealAssociations(
+    dealId: str
+):
+    
+    responses = []
+    
+    for sector in ['contacts', 'companies']:
+        responses.append(getDealAssociationsPerSector(dealId, sector))
+
+    return responses
