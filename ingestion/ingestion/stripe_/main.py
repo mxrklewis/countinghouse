@@ -133,3 +133,53 @@ def getStripeData(
 
 
 
+    for subscription in client.v1.subscriptions.list(
+            params = params
+        ).auto_paging_iter():
+
+        subscriptions.append({
+            'id': toUUID(subscription.id),
+            'customer_id':  toUUID(subscription.customer) if charge.customer else None,
+            'status': subscription.status,
+            'current_period_start': convert_timestamp(subscription.items.data[0].current_period_start),
+            'current_period_end': convert_timestamp(subscription.items.data[0].current_period_end),
+            'cancel_at': convert_timestamp(subscription.cancel_at),
+            'clicked_canceled_at': convert_timestamp(subscription.canceled_at),
+            'ended_at': convert_timestamp(subscription.ended_at),
+            'trial_start': convert_timestamp(subscription.trial_start),
+            'trial_end': convert_timestamp(subscription.trial_end),
+            'billing_period': subscription.items.data[0].plan.interval,
+            'currency': subscription.currency.upper(),
+            'plan_id': subscription.items.data[0].plan.id,
+            'plan_name': subscription.items.data[0].plan.nickname,
+            'plan_amount': subscription.items.data[0].plan.amount,
+            'plan_amount_usd': subscription.items.data[0].plan.amount,
+            'collection_method': subscription.collection_method,
+            'days_until_due': subscription.days_until_due,
+            'quantity': subscription.items.data[0].quantity,
+            'has_scheduled_changes': False if subscription.schedule is None else True,
+            'data_source': 'stripe',
+            'metadata': None,
+            'created_at': convert_timestamp(subscription.start_date),
+            'updated_at': datetime.now(timezone.utc)
+        })
+
+
+
+    
+    match category:
+        case 'customers':
+            return customers
+        
+        case 'transactions':
+            return charges
+        
+        case 'subscriptions':
+            return subscriptions
+
+
+
+
+
+# to make anything a dict - paymentIntent._to_dict_recursive()
+# paymentIntent = client.v1.payment_intents.retrieve('pi_3TKQUlCfTHZaxQTb1gdvRZeD', params={"expand": ["invoice"]} )
