@@ -79,3 +79,40 @@ def httpx_attach_db(
 
 
 
+
+
+def log(
+        response: str,
+        success_msg: str,
+        error_msg: str
+):
+    
+    if response.get('success'):
+        logger.info(f'✅ Success: {success_msg}')
+    
+    else:
+        logger.info(f'❌ Failed: {error_msg}')
+
+
+
+def serialize_for_json(obj):
+    """
+    Recursively convert objects to JSON-serializable types.
+    Call this before json.dumps() to handle Decimal, datetime, etc.
+    """
+    if isinstance(obj, Decimal):
+        return float(obj)
+    elif isinstance(obj, (datetime, date)):
+        return obj.isoformat()
+    elif isinstance(obj, UUID):
+        return str(obj)
+    elif isinstance(obj, set):
+        return list(obj)
+    elif isinstance(obj, bytes):
+        return obj.decode('utf-8')
+    elif isinstance(obj, dict):
+        return {key: serialize_for_json(value) for key, value in obj.items()}
+    elif isinstance(obj, (list, tuple)):
+        return [serialize_for_json(item) for item in obj]
+    else:
+        return obj

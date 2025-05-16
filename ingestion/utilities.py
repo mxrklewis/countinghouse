@@ -110,3 +110,118 @@ def http_database_caller(
             response = requests.get(url) # params 
 
         
+        elif endpoint == 'reset' :    
+            # ensure post = True to avoid accidental endpoint hit     
+            if not post:
+                return {
+                    'error': 'set Post to True',
+                    'endpoint': f'{url}'
+                }
+            
+            response = requests.post(url) # params
+
+
+        elif endpoint == 'attach' :    
+            # ensure post = True to avoid accidental endpoint hit     
+            if not post:
+                return {
+                    'error': 'set Post to True',
+                    'endpoint': f'{url}'
+                }
+            
+            response = requests.post(url) # params
+
+
+
+        elif endpoint == 'tables' :
+            response = requests.get(url) # params
+
+
+        else:
+            return {
+                'error': 'Invalid Method'
+            }
+    
+
+
+        return _handle_response(response)
+
+
+    except Exception as e:
+        logger.error('Database API Error: {e}')
+
+
+
+
+
+def pretty_print(data: Any, indent: int = 4) -> None:
+    """
+    Pretty print any data structure including Pydantic models, lists, dicts, etc.
+    """
+
+    def convert_to_dict(obj: Any) -> Any:
+        """
+        Recursively convert Pydantic models to dicts
+        """
+        
+        if isinstance(obj, BaseModel):
+            return obj.model_dump()
+       
+        elif isinstance(obj, list):
+            return [convert_to_dict(item) for item in obj]
+        
+        elif isinstance(obj, dict):
+            return {key: convert_to_dict(value) for key, value in obj.items()}
+       
+        else:
+            return obj
+    
+
+    try:
+        converted_data = convert_to_dict(data)
+        print(json.dumps(converted_data, indent=indent, default=str))
+    
+    except Exception as e:
+        # fallback: just print the object as-is
+        print(f"Could not JSON serialize: {e}")
+        print(data)
+
+
+
+
+
+
+
+
+def attach(
+        host_url: str,
+        db_name: str,
+        alias: str,
+        db_type: str
+):
+        
+    try:
+        # define url
+        url = f'{database_url}/attach'
+
+
+        # define payload
+        payload = {
+            'alias': f'{alias}',
+            'connection_string': f'{host_url}/{db_name}',
+            'db_type': f'{db_type}'
+        }
+
+
+        response = httpx.post(url, json=payload)   # better than requests
+
+        neat_response = _handle_response(response)
+        pretty_print(neat_response)
+
+        return neat_response
+
+
+    except Exception as e:
+        logger.error('Database API Error: {e}')
+
+
