@@ -42,3 +42,39 @@ DATABASES = {
 
 
 
+logger = logging.getLogger('initialize-attach-db')
+
+
+
+def attach_relevant_databases():
+    
+    responses = []
+
+    for database, json in DATABASES.items():    # not .values()
+        
+        response = httpx_attach_db(
+
+            host_url= json.get('url'),
+            alias=json.get('alias'),
+            db_type=json.get('db_type')
+        )
+        
+
+        # capitalize the first letter for proper formatting
+        database = database.capitalize()
+
+        if response.get('success'):
+            logger.info(f'✅ {database} Database Retrieved')
+
+        else:
+            logger.info(f'❌ {database} Database Could NOT be Retrieved')
+
+        
+        # wait for 1 sec in between
+        time.sleep(1)
+
+        responses.append(response)
+
+    
+    
+    return responses
