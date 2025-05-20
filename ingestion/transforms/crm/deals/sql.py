@@ -698,3 +698,74 @@ scored_with_totals AS (
     FROM scored_matches
 ),
 
+-- ---------------------------------------------------------------------------
+-- FINAL MATCHES
+-- ---------------------------------------------------------------------------
+final_matches AS (
+    SELECT
+        deal_id, account_id, contact_id,
+        contact_signal, contact_confidence, contact_evidence,
+        account_signal, account_confidence, account_evidence,
+        account_temporal_bonus, contact_temporal_bonus,
+        strategy_bonus, distinctiveness_bonus, relationship_bonus, total_score,
+        CASE
+            WHEN total_score >= 120 THEN 'LOCK'
+            WHEN total_score >= 105 THEN 'HIGH'
+            WHEN total_score >= 85  THEN 'MEDIUM'
+            ELSE                         'LOW'
+        END AS match_quality,
+        CASE WHEN total_score >= 120 THEN TRUE ELSE FALSE END AS auto_accept
+    FROM (
+        SELECT *,
+            ROW_NUMBER() OVER (
+                PARTITION BY deal_id
+                ORDER BY total_score DESC, account_confidence DESC
+            ) AS rn
+        FROM scored_with_totals
+        WHERE total_score >= 70
+    ) sub
+    WHERE rn = 1
+)
+
+-- ---------------------------------------------------------------------------
+-- INSERT
+-- ---------------------------------------------------------------------------
+INSERT INTO deal_links_weighted (
+    deal_id, account_id, contact_id,
+    deal_name, matched_account_name, matched_contact_name, matched_contact_email,
+    account_signal_type, account_confidence, account_evidence,
+    contact_signal_type, contact_confidence, contact_evidence,
+    temporal_bonuses, strategy_bonus, distinctiveness_bonus, relationship_bonus,
+    total_confidence_score, match_quality, auto_accept, matched_at
+)
+SELECT
+    fm.deal_id,
+    fm.account_id,
+    fm.contact_id,
+    dp.original_name,
+    ap.account_name,
+    CASE WHEN cp.contact_id IS NOT NULL THEN cp.full_name ELSE NULL END,
+    cp.email_normalized,
+    fm.account_signal,
+    fm.account_confidence,
+    fm.account_evidence,
+    fm.contact_signal,
+    fm.contact_confidence,
+    fm.contact_evidence,
+    json_object(
+        'account_temporal', fm.account_temporal_bonus,
+        'contact_temporal', fm.contact_temporal_bonus
+    )::VARCHAR,
+    fm.strategy_bonus,
+    fm.distinctiveness_bonus,
+    fm.relationship_bonus,
+    fm.total_score,
+    fm.match_quality,
+    fm.auto_accept,
+    CURRENT_TIMESTAMP
+FROM final_matches fm
+JOIN deal_prep    dp ON fm.deal_id    = dp.deal_id
+JOIN account_prep ap ON fm.account_id = ap.account_id
+LEFT JOIN contact_prep cp ON fm.contact_id = cp.contact_id;
+
+"""
