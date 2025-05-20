@@ -393,3 +393,308 @@ account_weighted_words AS (
     WHERE LENGTH(aw.word) >= 3
 ),
 
+-- ---------------------------------------------------------------------------
+-- CONTACT SIGNALS
+-- ---------------------------------------------------------------------------
+all_contact_signals AS (
+    SELECT
+        dp.deal_id,
+        cp.contact_id,
+        cp.account_id,
+        'CONTACT_NAME_IN_DEAL' AS signal_type,
+        CASE
+            WHEN regexp_matches(dp.original_name,
+                    '\b' || cp.first_name || '\s+' || cp.last_name || '\b', 'i')
+              OR regexp_matches(dp.original_name,
+                    '\b' || cp.last_name  || '[\s,]+' || cp.first_name || '\b', 'i')
+            THEN 92
+
+            WHEN LOWER(dp.primary_entity) LIKE '%' || cp.first_name_lower || '%'
+             AND LOWER(dp.primary_entity) LIKE '%' || cp.last_name_lower  || '%'
+             AND LENGTH(cp.first_name) > 2
+             AND LENGTH(cp.last_name)  > 2
+            THEN 88
+
+            WHEN LOWER(dp.primary_entity) LIKE '%' || cp.last_name_lower || '%'
+             AND LENGTH(cp.last_name) >= 4
+             AND NOT EXISTS (SELECT 1 FROM common_first_names WHERE name = cp.last_name_lower)
+            THEN 80
+
+            ELSE 0
+        END AS confidence,
+
+        json_object(
+            'deal_name',      dp.original_name,
+            'contact_name',   cp.full_name,
+            'primary_entity', dp.primary_entity
+        )::VARCHAR AS evidence
+
+    FROM deal_prep dp
+    JOIN contact_prep cp ON (
+        (   dp.name_clean LIKE '%' || cp.first_name_lower || '%'
+        AND dp.name_clean LIKE '%' || cp.last_name_lower  || '%'
+        AND LENGTH(cp.first_name) > 2
+        AND LENGTH(cp.last_name)  > 2)
+        OR
+        (   dp.name_clean LIKE '%' || cp.last_name_lower || '%'
+        AND LENGTH(cp.last_name) >= 4
+        AND NOT EXISTS (SELECT 1 FROM common_first_names WHERE name = cp.last_name_lower))
+    )
+    WHERE
+        regexp_matches(dp.original_name,
+            '\b' || cp.first_name || '\s+' || cp.last_name || '\b', 'i')
+     OR regexp_matches(dp.original_name,
+            '\b' || cp.last_name  || '[\s,]+' || cp.first_name || '\b', 'i')
+     OR (    LOWER(dp.primary_entity) LIKE '%' || cp.first_name_lower || '%'
+         AND LOWER(dp.primary_entity) LIKE '%' || cp.last_name_lower  || '%'
+         AND LENGTH(cp.first_name) > 2
+         AND LENGTH(cp.last_name)  > 2)
+     OR (    LOWER(dp.primary_entity) LIKE '%' || cp.last_name_lower || '%'
+         AND LENGTH(cp.last_name) >= 4
+         AND NOT EXISTS (SELECT 1 FROM common_first_names WHERE name = cp.last_name_lower))
+),
+
+-- ---------------------------------------------------------------------------
+-- ACCOUNT SIGNALS
+-- ---------------------------------------------------------------------------
+all_account_signals AS (
+
+    -- PRIMARY ENTITY EXACT
+    SELECT
+        dp.deal_id,
+        ap.account_id,
+        'ACCOUNT_PRIMARY_EXACT' AS signal_type,
+        99                     AS confidence,
+        json_object('deal_primary', dp.primary_entity, 'account_primary', ap.primary_entity)::VARCHAR AS evidence
+    FROM deal_prep dp
+    JOIN account_prep ap ON LOWER(TRIM(dp.primary_entity)) = LOWER(TRIM(ap.primary_entity))
+    WHERE LENGTH(TRIM(dp.primary_entity)) >= 5
+
+    UNION ALL
+
+    -- PRIMARY ENTITY SUBSTRING
+    SELECT
+        dp.deal_id,
+        ap.account_id,
+        'ACCOUNT_PRIMARY_SUBSTRING' AS signal_type,
+        CASE
+            WHEN LENGTH(TRIM(dp.primary_entity)) >= 10
+             AND LOWER(ap.primary_entity) LIKE '%' || LOWER(TRIM(dp.primary_entity)) || '%' THEN 96
+            WHEN LENGTH(TRIM(ap.primary_entity)) >= 10
+             AND LOWER(dp.primary_entity) LIKE '%' || LOWER(TRIM(ap.primary_entity)) || '%' THEN 94
+            ELSE 92
+        END AS confidence,
+        json_object('deal_primary', dp.primary_entity, 'account_primary', ap.primary_entity)::VARCHAR AS evidence
+    FROM deal_prep dp
+    JOIN account_prep ap ON (
+        (   LOWER(ap.primary_entity) LIKE '%' || LOWER(TRIM(dp.primary_entity)) || '%'
+        AND LENGTH(TRIM(dp.primary_entity)) >= 7)
+     OR (   LOWER(dp.primary_entity) LIKE '%' || LOWER(TRIM(ap.primary_entity)) || '%'
+        AND LENGTH(TRIM(ap.primary_entity)) >= 7)
+    )
+
+    UNION ALL
+
+    -- PRIMARY ENTITY FUZZY (trigram similarity)
+    -- CHANGE: similarity() call replaced with lookup into _trigram_sim CTE.
+    --         Confidence thresholds and evidence payload are identical.
+    SELECT
+        ts.deal_id,
+        ts.account_id,
+        'ACCOUNT_PRIMARY_FUZZY'  AS signal_type,
+        CASE
+            WHEN ts.sim_score > 0.90 THEN 90
+            WHEN ts.sim_score > 0.85 THEN 87
+            ELSE 85
+        END AS confidence,
+        json_object('similarity', ts.sim_score)::VARCHAR AS evidence
+    FROM _trigram_sim ts
+    WHERE ts.sim_score > 0.85
+
+    UNION ALL
+
+    -- FULL NAME EXACT
+    SELECT
+        dp.deal_id,
+        ap.account_id,
+        'ACCOUNT_NAME_EXACT' AS signal_type,
+        98                   AS confidence,
+        json_object('deal_name', dp.original_name, 'account_name', ap.account_name)::VARCHAR AS evidence
+    FROM deal_prep dp
+    JOIN account_prep ap ON dp.name_clean = ap.name_normalized
+    WHERE LENGTH(dp.name_clean) >= 7
+
+    UNION ALL
+
+    -- WEIGHTED WORD OVERLAP
+    -- CHANGE: CROSS JOIN LATERAL subquery -> pre-aggregated CTE joined back.
+    --         The aggregation logic (SUM of LEAST weights, COUNT FILTER for
+    --         rare words) is identical; only the join pattern changed.
+    SELECT
+        dp.deal_id,
+        ap.account_id,
+        'ACCOUNT_WEIGHTED_OVERLAP' AS signal_type,
+        CASE
+            WHEN ws.weighted_score >= 40 THEN 88
+            WHEN ws.weighted_score >= 30 THEN 82
+            WHEN ws.weighted_score >= 20 THEN 75
+            ELSE 70
+        END AS confidence,
+        json_object('weighted_score', ws.weighted_score, 'rare_words', ws.rare_count)::VARCHAR AS evidence
+    FROM deal_prep dp
+    JOIN account_prep ap ON TRUE
+    JOIN (
+        -- Pre-aggregated weighted overlap: replaces LATERAL subquery.
+        -- Produces exactly one row per (deal_id, account_id) pair that has
+        -- any shared words, with the same scoring columns.
+        SELECT
+            dw.deal_id,
+            aw.account_id,
+            SUM(LEAST(dw.weight, aw.weight)) AS weighted_score,
+            COUNT(*) FILTER (WHERE dw.weight >= 5 AND aw.weight >= 5) AS rare_count
+        FROM deal_weighted_words dw
+        JOIN account_weighted_words aw ON dw.word = aw.word
+        GROUP BY dw.deal_id, aw.account_id
+    ) ws ON ws.deal_id = dp.deal_id AND ws.account_id = ap.account_id
+    WHERE ws.weighted_score >= 20
+      AND ws.rare_count >= 1
+),
+
+-- ---------------------------------------------------------------------------
+-- BEST SIGNALS
+-- ---------------------------------------------------------------------------
+best_contact_signal AS (
+    SELECT
+        deal_id, contact_id, account_id, signal_type, confidence, evidence
+    FROM (
+        SELECT
+            deal_id, contact_id, account_id, signal_type, confidence, evidence,
+            ROW_NUMBER() OVER (
+                PARTITION BY deal_id, contact_id
+                ORDER BY confidence DESC
+            ) AS rn
+        FROM all_contact_signals
+    ) sub
+    WHERE rn = 1
+),
+
+best_account_signal AS (
+    SELECT
+        deal_id, account_id, signal_type, confidence, evidence
+    FROM (
+        SELECT
+            deal_id, account_id, signal_type, confidence, evidence,
+            ROW_NUMBER() OVER (
+                PARTITION BY deal_id, account_id
+                ORDER BY confidence DESC
+            ) AS rn
+        FROM all_account_signals
+    ) sub
+    WHERE rn = 1
+),
+
+-- ---------------------------------------------------------------------------
+-- SCORING
+-- ---------------------------------------------------------------------------
+scored_matches AS (
+    SELECT
+        cs.deal_id,
+        cs.account_id,
+        cs.contact_id,
+        cs.signal_type         AS contact_signal,
+        cs.confidence          AS contact_confidence,
+        cs.evidence            AS contact_evidence,
+        COALESCE(asig.signal_type, 'NONE')  AS account_signal,
+        COALESCE(asig.confidence, 0)        AS account_confidence,
+        asig.evidence                       AS account_evidence,
+
+        CASE
+            WHEN ABS(EXTRACT(EPOCH FROM (dp.deal_created - ap.account_created))) < 3600   THEN 25
+            WHEN ABS(EXTRACT(EPOCH FROM (dp.deal_created - ap.account_created))) < 86400  THEN 20
+            WHEN ABS(EXTRACT(EPOCH FROM (dp.deal_created - ap.account_created))) < 604800 THEN 15
+            ELSE 8
+        END AS account_temporal_bonus,
+
+        CASE
+            WHEN cp.contact_created IS NOT NULL
+             AND ABS(EXTRACT(EPOCH FROM (dp.deal_created - cp.contact_created))) < 3600  THEN 15
+            WHEN cp.contact_created IS NOT NULL
+             AND ABS(EXTRACT(EPOCH FROM (dp.deal_created - cp.contact_created))) < 86400 THEN 12
+            ELSE 5
+        END AS contact_temporal_bonus,
+
+        CASE
+            WHEN cs.confidence >= 88 AND COALESCE(asig.confidence, 0) >= 90 THEN 35
+            WHEN cs.confidence >= 85 AND COALESCE(asig.confidence, 0) >= 85 THEN 30
+            WHEN cs.confidence >= 80 AND COALESCE(asig.confidence, 0) >= 80 THEN 20
+            ELSE 10
+        END AS strategy_bonus,
+
+        CASE
+            WHEN LENGTH(ap.account_name) > 20 THEN 8
+            WHEN LENGTH(ap.account_name) > 15 THEN 6
+            ELSE 4
+        END AS distinctiveness_bonus,
+
+        CASE
+            WHEN cs.account_id = asig.account_id THEN  20
+            ELSE                                       -15
+        END AS relationship_bonus
+
+    FROM best_contact_signal cs
+    LEFT JOIN best_account_signal asig
+        ON cs.deal_id   = asig.deal_id
+       AND cs.account_id = asig.account_id
+    JOIN deal_prep    dp ON cs.deal_id    = dp.deal_id
+    JOIN account_prep ap ON cs.account_id = ap.account_id
+    LEFT JOIN contact_prep cp ON cs.contact_id = cp.contact_id
+
+    UNION ALL
+
+    -- Account-only matches (no contact signal found)
+    SELECT
+        asig.deal_id,
+        asig.account_id,
+        NULL::UUID,                -- contact_id
+        'NONE',                    -- contact_signal
+        0,                         -- contact_confidence
+        NULL,                      -- contact_evidence
+        asig.signal_type,          -- account_signal
+        asig.confidence,           -- account_confidence
+        asig.evidence,             -- account_evidence
+
+        CASE
+            WHEN ABS(EXTRACT(EPOCH FROM (dp.deal_created - ap.account_created))) < 3600  THEN 25
+            WHEN ABS(EXTRACT(EPOCH FROM (dp.deal_created - ap.account_created))) < 86400 THEN 20
+            ELSE 10
+        END AS account_temporal_bonus,
+
+        0 AS contact_temporal_bonus,
+
+        CASE
+            WHEN asig.confidence >= 95 THEN 25
+            WHEN asig.confidence >= 90 THEN 20
+            ELSE 15
+        END AS strategy_bonus,
+
+        CASE WHEN LENGTH(ap.account_name) > 20 THEN 8 ELSE 4 END AS distinctiveness_bonus,
+        0 AS relationship_bonus
+
+    FROM best_account_signal asig
+    JOIN deal_prep    dp ON asig.deal_id    = dp.deal_id
+    JOIN account_prep ap ON asig.account_id = ap.account_id
+    WHERE NOT EXISTS (
+        SELECT 1 FROM best_contact_signal cs
+        WHERE cs.deal_id    = asig.deal_id
+          AND cs.account_id = asig.account_id
+    )
+),
+
+scored_with_totals AS (
+    SELECT *,
+        (contact_confidence + account_confidence + account_temporal_bonus +
+         contact_temporal_bonus + strategy_bonus + distinctiveness_bonus + relationship_bonus)
+        AS total_score
+    FROM scored_matches
+),
+
