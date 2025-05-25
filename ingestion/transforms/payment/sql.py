@@ -422,3 +422,235 @@ all_account_signals AS (
     AND ap.location_normalized IS NOT NULL AND ap.location_normalized != ''
 ),
 
+-- ---------------------------------------------------------------------------
+-- BEST SIGNAL PER PAIR
+-- ---------------------------------------------------------------------------
+best_contact_signal AS (
+    SELECT DISTINCT ON (transaction_id, contact_id)
+        transaction_id, contact_id, account_id, signal_type, confidence, evidence
+    FROM all_contact_signals
+    ORDER BY transaction_id, contact_id, confidence DESC
+),
+
+best_account_signal AS (
+    SELECT DISTINCT ON (transaction_id, account_id)
+        transaction_id, account_id, signal_type, confidence, evidence
+    FROM all_account_signals
+    ORDER BY transaction_id, account_id, confidence DESC
+),
+
+-- ---------------------------------------------------------------------------
+-- COMBINED MATCHES WITH FULL SCORING (Temporal + Strategy + Distinctiveness)
+-- ---------------------------------------------------------------------------
+scored_matches AS (
+    -- Contact + Account matches
+    SELECT 
+        cs.transaction_id, cs.account_id, cs.contact_id,
+        cs.signal_type as contact_signal, cs.confidence as contact_confidence, cs.evidence as contact_evidence,
+        COALESCE(asig.signal_type, 'NONE') as account_signal, 
+        COALESCE(asig.confidence, 0) as account_confidence,
+        asig.evidence as account_evidence,
+        
+        -- TEMPORAL BONUSES: Reward entities created close together
+        CASE 
+            WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - ap.account_created)) < 3600 THEN 25      -- Same hour
+            WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - ap.account_created)) < 86400 THEN 20     -- Same day
+            WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - ap.account_created)) < 604800 THEN 15    -- Same week
+            WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - ap.account_created)) < 2592000 THEN 8    -- Same month
+            ELSE 0
+        END as account_temporal_bonus,
+        
+        CASE 
+            WHEN cp.contact_created IS NOT NULL THEN
+                CASE 
+                    WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - cp.contact_created)) < 3600 THEN 15
+                    WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - cp.contact_created)) < 86400 THEN 12
+                    WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - cp.contact_created)) < 604800 THEN 8
+                    WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - cp.contact_created)) < 2592000 THEN 5
+                    ELSE 0
+                END
+            ELSE 0
+        END as contact_temporal_bonus,
+        
+        -- STRATEGY COMBINATION BONUSES: Multiple signals together are stronger
+        CASE 
+            WHEN cs.confidence >= 85 AND COALESCE(asig.confidence, 0) >= 85 THEN 35      -- Both locks
+            WHEN cs.confidence >= 85 AND COALESCE(asig.confidence, 0) >= 70 THEN 25      -- Strong contact + good account
+            WHEN cs.signal_type = 'CONTACT_NAME_IN_TRANSACTION' AND COALESCE(asig.confidence, 0) >= 70 THEN 30  -- Name mention + account
+            WHEN cs.confidence >= 70 AND COALESCE(asig.confidence, 0) >= 60 THEN 15      -- Decent both
+            WHEN cs.confidence >= 85 THEN 10                                              -- Strong contact alone
+            ELSE 5
+        END as strategy_bonus,
+        
+        -- DISTINCTIVENESS BONUS: Longer/unique names are more reliable identifiers
+        CASE 
+            WHEN LENGTH(ap.account_name) > 20 THEN 8
+            WHEN LENGTH(ap.account_name) > 15 THEN 6
+            WHEN LENGTH(ap.account_name) > 10 THEN 4
+            ELSE 0
+        END as distinctiveness_bonus,
+        
+        -- TOTAL SCORE
+        (cs.confidence + 
+         COALESCE(asig.confidence, 0) + 
+         CASE 
+            WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - ap.account_created)) < 3600 THEN 25
+            WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - ap.account_created)) < 86400 THEN 20
+            WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - ap.account_created)) < 604800 THEN 15
+            WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - ap.account_created)) < 2592000 THEN 8
+            ELSE 0
+         END +
+         CASE 
+            WHEN cp.contact_created IS NOT NULL THEN
+                CASE 
+                    WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - cp.contact_created)) < 3600 THEN 15
+                    WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - cp.contact_created)) < 86400 THEN 12
+                    WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - cp.contact_created)) < 604800 THEN 8
+                    WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - cp.contact_created)) < 2592000 THEN 5
+                    ELSE 0
+                END
+            ELSE 0
+         END +
+         CASE 
+            WHEN cs.confidence >= 85 AND COALESCE(asig.confidence, 0) >= 85 THEN 35
+            WHEN cs.confidence >= 85 AND COALESCE(asig.confidence, 0) >= 70 THEN 25
+            WHEN cs.signal_type = 'CONTACT_NAME_IN_TRANSACTION' AND COALESCE(asig.confidence, 0) >= 70 THEN 30
+            WHEN cs.confidence >= 70 AND COALESCE(asig.confidence, 0) >= 60 THEN 15
+            WHEN cs.confidence >= 85 THEN 10
+            ELSE 5
+         END +
+         CASE 
+            WHEN LENGTH(ap.account_name) > 20 THEN 8
+            WHEN LENGTH(ap.account_name) > 15 THEN 6
+            WHEN LENGTH(ap.account_name) > 10 THEN 4
+            ELSE 0
+         END) as total_score
+         
+    FROM best_contact_signal cs
+    LEFT JOIN best_account_signal asig ON cs.transaction_id = asig.transaction_id 
+        AND cs.account_id = asig.account_id
+    JOIN transaction_prep tp ON cs.transaction_id = tp.transaction_id
+    JOIN account_prep ap ON cs.account_id = ap.account_id
+    LEFT JOIN contact_prep cp ON cs.contact_id = cp.contact_id
+    
+    UNION ALL
+    
+    -- Account-only matches
+    SELECT 
+        asig.transaction_id, asig.account_id, NULL::uuid as contact_id,
+        'NONE' as contact_signal, 0 as contact_confidence, NULL as contact_evidence,
+        asig.signal_type as account_signal, asig.confidence as account_confidence, asig.evidence as account_evidence,
+        
+        -- Account temporal bonus
+        CASE 
+            WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - ap.account_created)) < 3600 THEN 25
+            WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - ap.account_created)) < 86400 THEN 20
+            WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - ap.account_created)) < 604800 THEN 15
+            WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - ap.account_created)) < 2592000 THEN 8
+            ELSE 0
+        END as account_temporal_bonus,
+        
+        0 as contact_temporal_bonus,
+        
+        -- Strategy bonus for account-only
+        CASE 
+            WHEN asig.confidence >= 95 THEN 20
+            WHEN asig.confidence >= 85 THEN 15
+            WHEN asig.confidence >= 75 THEN 10
+            ELSE 5
+        END as strategy_bonus,
+        
+        -- Distinctiveness bonus
+        CASE 
+            WHEN LENGTH(ap.account_name) > 20 THEN 8
+            WHEN LENGTH(ap.account_name) > 15 THEN 6
+            WHEN LENGTH(ap.account_name) > 10 THEN 4
+            ELSE 0
+        END as distinctiveness_bonus,
+        
+        -- Total score
+        (asig.confidence + 
+         CASE 
+            WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - ap.account_created)) < 3600 THEN 25
+            WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - ap.account_created)) < 86400 THEN 20
+            WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - ap.account_created)) < 604800 THEN 15
+            WHEN ABS(EXTRACT(epoch FROM tp.transaction_created - ap.account_created)) < 2592000 THEN 8
+            ELSE 0
+         END +
+         CASE 
+            WHEN asig.confidence >= 95 THEN 20
+            WHEN asig.confidence >= 85 THEN 15
+            WHEN asig.confidence >= 75 THEN 10
+            ELSE 5
+         END +
+         CASE 
+            WHEN LENGTH(ap.account_name) > 20 THEN 8
+            WHEN LENGTH(ap.account_name) > 15 THEN 6
+            WHEN LENGTH(ap.account_name) > 10 THEN 4
+            ELSE 0
+         END) as total_score
+         
+    FROM best_account_signal asig
+    JOIN transaction_prep tp ON asig.transaction_id = tp.transaction_id
+    JOIN account_prep ap ON asig.account_id = ap.account_id
+    WHERE NOT EXISTS (
+        SELECT 1 FROM best_contact_signal cs 
+        WHERE cs.transaction_id = asig.transaction_id AND cs.account_id = asig.account_id
+    )
+),
+
+-- ---------------------------------------------------------------------------
+-- BEST MATCH PER TRANSACTION
+-- ---------------------------------------------------------------------------
+final_matches AS (
+    SELECT DISTINCT ON (transaction_id)
+        transaction_id, account_id, contact_id,
+        contact_signal, contact_confidence, contact_evidence,
+        account_signal, account_confidence, account_evidence,
+        account_temporal_bonus, contact_temporal_bonus,
+        strategy_bonus, distinctiveness_bonus, total_score,
+        CASE 
+            WHEN total_score >= 110 THEN 'LOCK'        -- Very high with bonuses
+            WHEN total_score >= 95 THEN 'HIGH'         -- Strong match
+            WHEN total_score >= 75 THEN 'MEDIUM'       -- Good match
+            WHEN total_score >= 60 THEN 'LOW'          -- Acceptable
+            ELSE 'REVIEW'
+        END as match_quality,
+        CASE WHEN total_score >= 110 THEN TRUE ELSE FALSE END as auto_accept
+    FROM scored_matches
+    WHERE total_score >= 60
+    ORDER BY transaction_id, total_score DESC, contact_confidence DESC, account_confidence DESC
+)
+
+-- ---------------------------------------------------------------------------
+-- INSERT RESULTS
+-- ---------------------------------------------------------------------------
+INSERT INTO transaction_matches (
+    transaction_id, account_id, contact_id,
+    transaction_purchaser_name, transaction_purchaser_email, transaction_location,
+    matched_account_name, matched_contact_name, matched_contact_email,
+    contact_signal_type, contact_confidence, contact_evidence,
+    account_signal_type, account_confidence, account_evidence,
+    temporal_bonuses, strategy_bonus, distinctiveness_bonus,
+    total_confidence_score, match_quality, auto_accept, matched_at
+)
+SELECT 
+    fm.transaction_id, fm.account_id, fm.contact_id,
+    tp.original_name, tp.original_email, tp.original_location,
+    ap.account_name, 
+    CASE WHEN cp.contact_id IS NOT NULL THEN cp.full_name ELSE NULL END,
+    cp.email,
+    fm.contact_signal, fm.contact_confidence, fm.contact_evidence,
+    fm.account_signal, fm.account_confidence, fm.account_evidence,
+    jsonb_build_object(
+        'account_temporal', fm.account_temporal_bonus,
+        'contact_temporal', fm.contact_temporal_bonus
+    )::text,
+    fm.strategy_bonus, fm.distinctiveness_bonus,
+    fm.total_score, fm.match_quality, fm.auto_accept, NOW()
+FROM final_matches fm
+JOIN transaction_prep tp ON fm.transaction_id = tp.transaction_id
+JOIN account_prep ap ON fm.account_id = ap.account_id
+LEFT JOIN contact_prep cp ON fm.contact_id = cp.contact_id;
+
+"""
