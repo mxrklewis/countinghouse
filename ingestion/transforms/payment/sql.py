@@ -148,3 +148,277 @@ contact_prep AS (
     AND c.last_name IS NOT NULL
 ),
 
+-- ---------------------------------------------------------------------------
+-- STEP 3: PREPARE ACCOUNTS WITH NORMALIZATION  
+-- ---------------------------------------------------------------------------
+account_prep AS (
+    SELECT 
+        a.id as account_id,
+        a.account_name,
+        a.domain,
+        a.phone,
+        a.location,
+        a.created_date as account_created,
+        
+        -- Name normalization
+        TRIM(REGEXP_REPLACE(LOWER(a.account_name), '[^\w\s]', ' ', 'g')) as name_normalized,
+        
+        -- Domain stem
+        REGEXP_REPLACE(
+            LOWER(SPLIT_PART(COALESCE(a.domain, ''), '.', 1)),
+            '(labs|inc|tech|corp|ltd|llc|co|group|systems|solutions)$',
+            '',
+            'g'
+        ) as domain_stem,
+        
+        -- Phone normalized
+        REGEXP_REPLACE(COALESCE(a.phone, ''), '[^\d]', '', 'g') as phone_normalized,
+        
+        -- Location normalized
+        LOWER(REGEXP_REPLACE(COALESCE(a.location, ''), '[^\w\s,]', '', 'g')) as location_normalized,
+        
+        -- Meaningful words
+        ARRAY(
+            SELECT word 
+            FROM unnest(STRING_TO_ARRAY(
+                LOWER(REGEXP_REPLACE(a.account_name, '[^\w\s]', ' ', 'g')), 
+                ' '
+            )) AS word
+            WHERE LENGTH(word) >= 3 
+            AND word NOT IN (
+                'solutions', 'services', 'consulting', 'group', 'corp', 'inc', 
+                'ltd', 'llc', 'company', 'business', 'enterprise', 'global',
+                'international', 'worldwide', 'systems', 'technology', 'tech'
+            )
+        ) as name_meaningful_words
+        
+    FROM accounts a
+),
+
+-- ---------------------------------------------------------------------------
+-- CONTACT SIGNALS: All tiers combined
+-- ---------------------------------------------------------------------------
+all_contact_signals AS (
+    
+    -- TIER 0: EMAIL EXACT (98%)
+    SELECT 
+        tp.transaction_id, cp.contact_id, cp.account_id,
+        'EMAIL_EXACT' as signal_type, 98 as confidence,
+        jsonb_build_object('transaction_email', tp.email_normalized, 'contact_email', cp.email_normalized)::text as evidence
+    FROM transaction_prep tp
+    JOIN contact_prep cp ON tp.email_normalized = cp.email_normalized
+    WHERE tp.email_normalized IS NOT NULL AND tp.email_normalized != ''
+    
+    UNION ALL
+    
+    -- TIER 1: SMART FUZZY EMAIL (85-93%)
+    SELECT 
+        tp.transaction_id, cp.contact_id, cp.account_id, 'EMAIL_SMART_FUZZY' as signal_type,
+        CASE 
+            WHEN tp.email_domain_stem = cp.email_domain_stem AND tp.email_domain_stem != ''
+                 AND (tp.email_local = cp.email_local OR tp.email_local LIKE cp.email_local || '%' 
+                      OR cp.email_local LIKE tp.email_local || '%') THEN 93
+            WHEN tp.email_domain_stem = cp.email_domain_stem AND tp.email_domain_stem != ''
+                 AND similarity(tp.email_local, cp.email_local) > 0.75 THEN 88
+            ELSE 85
+        END as confidence,
+        jsonb_build_object('transaction_email', tp.original_email, 'contact_email', cp.email, 
+                          'local_similarity', similarity(tp.email_local, cp.email_local))::text as evidence
+    FROM transaction_prep tp
+    JOIN contact_prep cp ON (
+        (tp.email_domain_stem = cp.email_domain_stem AND tp.email_domain_stem != '')
+        OR (tp.email_domain_stem LIKE '%' || cp.email_domain_stem || '%' 
+            OR cp.email_domain_stem LIKE '%' || tp.email_domain_stem || '%')
+    )
+    WHERE tp.email_normalized IS NOT NULL AND cp.email_normalized IS NOT NULL
+    AND (similarity(tp.email_local, cp.email_local) > 0.75
+         OR tp.email_local LIKE cp.email_local || '%'
+         OR cp.email_local LIKE tp.email_local || '%')
+    
+    UNION ALL
+    
+    -- NAME EXACT (90%)
+    SELECT 
+        tp.transaction_id, cp.contact_id, cp.account_id, 'NAME_EXACT' as signal_type, 90 as confidence,
+        jsonb_build_object('transaction_name', tp.original_name, 'contact_name', cp.full_name)::text as evidence
+    FROM transaction_prep tp
+    JOIN contact_prep cp ON tp.name_clean = cp.full_name_normalized
+    WHERE LENGTH(tp.name_clean) >= 5
+    
+    UNION ALL
+    
+    -- NAME + EMAIL DOMAIN COMBO (75-85%)
+    SELECT 
+        tp.transaction_id, cp.contact_id, cp.account_id, 'NAME_EMAIL_DOMAIN_COMBO' as signal_type,
+        CASE 
+            WHEN similarity(tp.name_clean, cp.full_name_normalized) > 0.85 AND tp.email_domain = cp.email_domain THEN 85
+            WHEN similarity(tp.name_clean, cp.full_name_normalized) > 0.75 AND tp.email_domain = cp.email_domain THEN 80
+            ELSE 75
+        END as confidence,
+        jsonb_build_object('name_similarity', similarity(tp.name_clean, cp.full_name_normalized))::text as evidence
+    FROM transaction_prep tp
+    JOIN contact_prep cp ON (tp.email_domain = cp.email_domain 
+                             OR (tp.email_domain_stem = cp.email_domain_stem AND tp.email_domain_stem != ''))
+    WHERE tp.email_normalized IS NOT NULL
+    AND similarity(tp.name_clean, cp.full_name_normalized) > 0.70
+    
+    UNION ALL
+    
+    -- CONTACT NAME IN TRANSACTION (75-88%)
+    SELECT 
+        tp.transaction_id, cp.contact_id, cp.account_id, 'CONTACT_NAME_IN_TRANSACTION' as signal_type,
+        CASE 
+            WHEN tp.original_name ~* ('\y' || cp.first_name || '\s+' || cp.last_name || '\y') THEN 88
+            WHEN tp.name_clean LIKE '%' || LOWER(cp.first_name) || '%' 
+                 AND tp.name_clean LIKE '%' || LOWER(cp.last_name) || '%'
+                 AND LENGTH(cp.first_name) > 3 AND LENGTH(cp.last_name) > 3 THEN 82
+            ELSE 75
+        END as confidence,
+        jsonb_build_object('transaction_name', tp.original_name, 'contact_name', cp.full_name)::text as evidence
+    FROM transaction_prep tp
+    JOIN contact_prep cp ON (
+        (tp.name_clean LIKE '%' || LOWER(cp.first_name) || '%' 
+         AND tp.name_clean LIKE '%' || LOWER(cp.last_name) || '%'
+         AND LENGTH(cp.first_name) > 3 AND LENGTH(cp.last_name) > 3)
+        OR (tp.name_clean LIKE '%' || LOWER(cp.last_name) || '%' AND LENGTH(cp.last_name) >= 4)
+    )
+    
+    UNION ALL
+    
+    -- ABBREVIATION MATCH (72-80%)
+    SELECT 
+        tp.transaction_id, cp.contact_id, cp.account_id, 'NAME_ABBREVIATION' as signal_type,
+        CASE 
+            WHEN tp.email_domain = cp.email_domain
+                 AND tp.name_clean LIKE cp.first_initial || '%' || LOWER(cp.last_name) || '%' THEN 80
+            WHEN tp.name_clean LIKE cp.first_initial || '%' || LOWER(cp.last_name) || '%' THEN 75
+            ELSE 72
+        END as confidence,
+        jsonb_build_object('first_initial', cp.first_initial)::text as evidence
+    FROM transaction_prep tp
+    JOIN contact_prep cp ON tp.name_clean LIKE cp.first_initial || '%'
+        AND (tp.name_clean LIKE '%' || LOWER(cp.last_name) || '%'
+             OR similarity(tp.name_clean, cp.full_name_normalized) > 0.70)
+    WHERE LENGTH(cp.last_name) >= 3
+),
+
+-- ---------------------------------------------------------------------------
+-- ACCOUNT SIGNALS: All tiers combined
+-- ---------------------------------------------------------------------------
+all_account_signals AS (
+    
+    -- NAME EXACT (99%)
+    SELECT 
+        tp.transaction_id, ap.account_id, 'ACCOUNT_NAME_EXACT' as signal_type, 99 as confidence,
+        jsonb_build_object('transaction_name', tp.original_name, 'account_name', ap.account_name)::text as evidence
+    FROM transaction_prep tp
+    JOIN account_prep ap ON tp.name_clean = ap.name_normalized
+    WHERE LENGTH(tp.name_clean) >= 5
+    
+    UNION ALL
+    
+    -- NAME SUBSTRING (90-95%)
+    SELECT 
+        tp.transaction_id, ap.account_id, 'ACCOUNT_NAME_SUBSTRING' as signal_type,
+        CASE 
+            WHEN LENGTH(tp.name_clean) >= 10 AND ap.name_normalized LIKE '%' || tp.name_clean || '%' THEN 95
+            WHEN LENGTH(ap.name_normalized) >= 10 AND tp.name_clean LIKE '%' || ap.name_normalized || '%' THEN 93
+            ELSE 90
+        END as confidence,
+        jsonb_build_object('transaction_name', tp.original_name, 'account_name', ap.account_name)::text as evidence
+    FROM transaction_prep tp
+    JOIN account_prep ap ON (
+        (ap.name_normalized LIKE '%' || tp.name_clean || '%' AND LENGTH(tp.name_clean) >= 8)
+        OR (tp.name_clean LIKE '%' || ap.name_normalized || '%' AND LENGTH(ap.name_normalized) >= 8)
+    )
+    
+    UNION ALL
+    
+    -- NAME FUZZY (85-92%)
+    SELECT 
+        tp.transaction_id, ap.account_id, 'ACCOUNT_NAME_FUZZY' as signal_type,
+        CASE 
+            WHEN similarity(tp.name_clean, ap.name_normalized) > 0.92 THEN 92
+            WHEN similarity(tp.name_clean, ap.name_normalized) > 0.88 THEN 88
+            ELSE 85
+        END as confidence,
+        jsonb_build_object('similarity', similarity(tp.name_clean, ap.name_normalized))::text as evidence
+    FROM transaction_prep tp
+    JOIN account_prep ap ON similarity(tp.name_clean, ap.name_normalized) > 0.85
+    WHERE LENGTH(tp.name_clean) >= 5 AND LENGTH(ap.name_normalized) >= 5
+    
+    UNION ALL
+    
+    -- EMAIL DOMAIN EXACT (88%)
+    SELECT 
+        tp.transaction_id, ap.account_id, 'ACCOUNT_DOMAIN_EXACT' as signal_type, 88 as confidence,
+        jsonb_build_object('transaction_domain', tp.email_domain, 'account_domain', ap.domain)::text as evidence
+    FROM transaction_prep tp
+    JOIN account_prep ap ON tp.email_domain = LOWER(ap.domain)
+    WHERE tp.email_domain IS NOT NULL AND tp.email_domain != ''
+    
+    UNION ALL
+    
+    -- WORD OVERLAP (70-85%)
+    SELECT 
+        tp.transaction_id, ap.account_id, 'ACCOUNT_WORD_OVERLAP' as signal_type,
+        CASE 
+            WHEN ws.total_words > 0 AND ws.matching_words = ws.total_words AND ws.total_words >= 2 THEN 85
+            WHEN ws.overlap_ratio >= 0.80 AND ws.total_words >= 2 THEN 80
+            WHEN ws.overlap_ratio >= 0.65 AND ws.total_words >= 2 THEN 75
+            ELSE 70
+        END as confidence,
+        jsonb_build_object('matching_words', ws.matching_words, 'total_words', ws.total_words, 
+                          'overlap_ratio', ws.overlap_ratio)::text as evidence
+    FROM transaction_prep tp
+    JOIN account_prep ap ON TRUE
+    CROSS JOIN LATERAL (
+        SELECT 
+            array_length(ap.name_meaningful_words, 1) as total_words,
+            (SELECT COUNT(*) FROM unnest(ap.name_meaningful_words) AS word 
+             WHERE word = ANY(tp.name_meaningful_words)) as matching_words,
+            (SELECT COUNT(*)::float FROM unnest(ap.name_meaningful_words) AS word 
+             WHERE word = ANY(tp.name_meaningful_words)) / 
+             GREATEST(array_length(ap.name_meaningful_words, 1), 1) as overlap_ratio
+    ) ws
+    WHERE ws.matching_words > 0 AND ws.total_words > 0 AND ws.overlap_ratio >= 0.50
+    
+    UNION ALL
+    
+    -- DOMAIN STEM (68-78%)
+    SELECT 
+        tp.transaction_id, ap.account_id, 'ACCOUNT_DOMAIN_STEM' as signal_type,
+        CASE 
+            WHEN tp.name_clean LIKE '%' || ap.domain_stem || '%'
+                 AND tp.email_domain_stem = ap.domain_stem AND LENGTH(ap.domain_stem) > 4 THEN 78
+            WHEN tp.name_clean LIKE '%' || ap.domain_stem || '%' AND LENGTH(ap.domain_stem) > 4 THEN 72
+            ELSE 68
+        END as confidence,
+        jsonb_build_object('domain_stem', ap.domain_stem)::text as evidence
+    FROM transaction_prep tp
+    JOIN account_prep ap ON (
+        (tp.name_clean LIKE '%' || ap.domain_stem || '%' AND LENGTH(ap.domain_stem) > 4)
+        OR (tp.email_domain_stem = ap.domain_stem AND LENGTH(ap.domain_stem) > 3)
+    )
+    WHERE ap.domain_stem != ''
+    
+    UNION ALL
+    
+    -- LOCATION (62-72%)
+    SELECT 
+        tp.transaction_id, ap.account_id, 'LOCATION_CONSISTENCY' as signal_type,
+        CASE 
+            WHEN tp.location_normalized = ap.location_normalized AND LENGTH(tp.location_normalized) > 5 THEN 72
+            WHEN similarity(tp.location_normalized, ap.location_normalized) > 0.85 THEN 68
+            ELSE 62
+        END as confidence,
+        jsonb_build_object('transaction_location', tp.original_location, 'account_location', ap.location)::text as evidence
+    FROM transaction_prep tp
+    JOIN account_prep ap ON (
+        tp.location_normalized = ap.location_normalized
+        OR similarity(tp.location_normalized, ap.location_normalized) > 0.75
+    )
+    WHERE tp.location_normalized IS NOT NULL AND tp.location_normalized != ''
+    AND ap.location_normalized IS NOT NULL AND ap.location_normalized != ''
+),
+
