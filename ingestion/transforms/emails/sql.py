@@ -384,3 +384,191 @@ EMAIL_LINKING_ENGINE = """
             END
     ),
 
+    -- Step 5: PHENOMENAL INTELLIGENCE SCORING (Success DNA Applied)
+    final_scored_matches AS (
+        SELECT 
+            cm.email_id, cm.original_sender, cm.email_address, cm.account_id, cm.account_name,
+            cm.contact_id, 
+            COALESCE(cm.first_name || ' ' || cm.last_name, 'No Contact') as contact_name,
+            
+            -- Core confidence scores
+            cm.confidence_score as account_score,
+            -- Enhanced scoring for golden matches
+            CASE 
+                WHEN cm.contact_strategy IN ('direct_contact_discovery', 'account_constrained_email_exact') 
+                    AND cm.contact_confidence >= 200 THEN cm.contact_confidence
+                WHEN cm.contact_strategy = 'direct_name_in_sender' THEN cm.contact_confidence + 20
+                ELSE COALESCE(cm.contact_confidence, 0)
+            END as contact_score,
+            
+            -- TEMPORAL INTELLIGENCE (Success DNA)
+            CASE 
+                WHEN ABS(EXTRACT(epoch FROM cm.email_created::TIMESTAMPTZ - cm.account_created::TIMESTAMPTZ)) < 3600 THEN 25
+                WHEN ABS(EXTRACT(epoch FROM cm.email_created::TIMESTAMPTZ - cm.account_created::TIMESTAMPTZ)) < 86400 THEN 20
+                WHEN ABS(EXTRACT(epoch FROM cm.email_created::TIMESTAMPTZ - cm.account_created::TIMESTAMPTZ)) < 604800 THEN 15
+                WHEN ABS(EXTRACT(epoch FROM cm.email_created::TIMESTAMPTZ - cm.account_created::TIMESTAMPTZ)) < 2592000 THEN 8
+                ELSE 0
+            END as temporal_bonus,
+            
+            -- Contact-Email Temporal Bonus
+            CASE 
+                WHEN cm.contact_created IS NOT NULL THEN
+                    CASE 
+                        WHEN ABS(EXTRACT(epoch FROM cm.email_created::TIMESTAMPTZ - cm.contact_created::TIMESTAMPTZ)) < 3600 THEN 15
+                        WHEN ABS(EXTRACT(epoch FROM cm.email_created::TIMESTAMPTZ - cm.contact_created::TIMESTAMPTZ)) < 86400 THEN 12
+                        WHEN ABS(EXTRACT(epoch FROM cm.email_created::TIMESTAMPTZ - cm.contact_created::TIMESTAMPTZ)) < 604800 THEN 8
+                        ELSE 0
+                    END
+                ELSE 0
+            END as contact_temporal_bonus,
+            
+            -- RELATIONSHIP STATUS INTELLIGENCE (Success DNA) - SIMPLIFIED: All are validated now
+            30 as relationship_bonus,  -- All matches are validated relationships
+            
+            -- STRATEGY COMBINATION INTELLIGENCE (Success DNA)
+            CASE 
+                WHEN cm.match_strategy = 'exact_domain_match' AND cm.contact_strategy = 'account_constrained_email_exact' THEN 40
+                WHEN cm.match_strategy = 'contact_derived_account' AND cm.contact_strategy = 'direct_contact_discovery' THEN 35
+                WHEN cm.contact_strategy = 'direct_name_in_sender' AND cm.confidence_score > 80 THEN 30
+                WHEN cm.match_strategy = 'exact_domain_match' AND cm.contact_strategy = 'direct_name_in_sender' THEN 25
+                WHEN cm.match_strategy = 'account_name_in_sender' AND cm.contact_strategy = 'direct_name_in_sender' THEN 20
+                WHEN cm.match_strategy IN ('exact_domain_match', 'account_name_in_sender') THEN 15
+                ELSE 8
+            END as strategy_combination_bonus,
+            
+            -- DISTINCTIVENESS BONUS (Success DNA)
+            CASE 
+                WHEN LENGTH(cm.account_name) > 20 THEN 8
+                WHEN LENGTH(cm.account_name) > 15 THEN 6  
+                WHEN LENGTH(cm.account_name) > 10 THEN 4
+                ELSE 0
+            END as distinctiveness_bonus,
+            
+            -- QUALITY PENALTY for suspicious matches (Success DNA)
+            CASE 
+                WHEN cm.match_strategy = 'intelligent_word_overlap' AND cm.contact_confidence < 70 THEN -10
+                -- Email-specific penalties
+                WHEN cm.email_address LIKE '%noreply%' OR cm.email_address LIKE '%no-reply%' THEN -15
+                WHEN cm.email_address LIKE '%donotreply%' OR cm.email_address LIKE '%automated%' THEN -15
+                ELSE 0
+            END as quality_penalty,
+            
+            cm.match_strategy, 
+            COALESCE(cm.contact_strategy, 'no_contact') as contact_strategy,
+            cm.relationship_status
+            
+        FROM deduplicated_contact_matches cm
+        
+        UNION ALL
+        
+        -- Include account-only matches (ONLY when no valid contact match exists)
+        SELECT DISTINCT ON (am.email_id, am.account_id)
+            am.email_id, am.original_sender, am.email_address, am.account_id, am.account_name, 
+            NULL::uuid as contact_id, 'No Contact Found' as contact_name,
+            am.confidence_score as account_score, 0 as contact_score,
+            
+            CASE 
+                WHEN ABS(EXTRACT(epoch FROM am.email_created::TIMESTAMPTZ - am.account_created::TIMESTAMPTZ)) < 3600 THEN 25
+                WHEN ABS(EXTRACT(epoch FROM am.email_created::TIMESTAMPTZ - am.account_created::TIMESTAMPTZ)) < 86400 THEN 20
+                WHEN ABS(EXTRACT(epoch FROM am.email_created::TIMESTAMPTZ - am.account_created::TIMESTAMPTZ)) < 604800 THEN 15  
+                WHEN ABS(EXTRACT(epoch FROM am.email_created::TIMESTAMPTZ - am.account_created::TIMESTAMPTZ)) < 2592000 THEN 8
+                ELSE 0
+            END as temporal_bonus,
+            
+            0 as contact_temporal_bonus,
+            0 as relationship_bonus,  -- No relationship bonus for account-only matches
+            
+            CASE 
+                WHEN am.match_strategy = 'exact_domain_match' THEN 20
+                WHEN am.match_strategy = 'account_name_in_sender' THEN 15
+                WHEN am.match_strategy = 'intelligent_word_overlap' THEN 12
+                ELSE 8
+            END as strategy_combination_bonus,
+            
+            CASE 
+                WHEN LENGTH(am.account_name) > 20 THEN 8
+                WHEN LENGTH(am.account_name) > 15 THEN 6
+                WHEN LENGTH(am.account_name) > 10 THEN 4
+                ELSE 0
+            END as distinctiveness_bonus,
+            
+            CASE 
+                WHEN am.email_address LIKE '%noreply%' OR am.email_address LIKE '%no-reply%' THEN -15
+                WHEN am.email_address LIKE '%donotreply%' OR am.email_address LIKE '%automated%' THEN -15
+                ELSE 0
+            END as quality_penalty,
+            
+            am.match_strategy, 'no_contact' as contact_strategy, 'no_contact' as relationship_status
+        FROM account_matches am
+        WHERE NOT EXISTS (
+            SELECT 1 FROM deduplicated_contact_matches 
+            WHERE email_id = am.email_id AND account_id = am.account_id
+        )
+        -- Only include account-only matches if confidence is high
+        AND am.confidence_score >= 80
+    ),
+
+    -- Step 6: INTELLIGENT SINGLE-MATCH SELECTION (Success DNA)
+    best_matches AS (
+        SELECT *,
+            (account_score + contact_score + temporal_bonus + contact_temporal_bonus + 
+            relationship_bonus + strategy_combination_bonus + distinctiveness_bonus + quality_penalty) as total_score,
+            
+            -- SMART RANKING: One best match per email
+            ROW_NUMBER() OVER (
+                PARTITION BY email_id 
+                ORDER BY 
+                    -- Primary: Total score
+                    (account_score + contact_score + temporal_bonus + contact_temporal_bonus + 
+                    relationship_bonus + strategy_combination_bonus + distinctiveness_bonus + quality_penalty) DESC,
+                    -- Secondary: Prefer contacts over account-only
+                    CASE WHEN contact_id IS NOT NULL THEN 1 ELSE 2 END,
+                    -- Tertiary: Prefer golden contact matches
+                    CASE contact_strategy
+                        WHEN 'account_constrained_email_exact' THEN 1
+                        WHEN 'direct_contact_discovery' THEN 2
+                        WHEN 'direct_name_in_sender' THEN 3
+                        WHEN 'subject_name_discovery' THEN 4
+                        ELSE 5
+                    END,
+                    -- Final: Prefer exact domain matches
+                    CASE match_strategy 
+                        WHEN 'exact_domain_match' THEN 1
+                        WHEN 'contact_derived_account' THEN 2
+                        WHEN 'account_name_in_sender' THEN 3
+                        WHEN 'intelligent_word_overlap' THEN 4
+                        ELSE 5
+                    END,
+                    account_score DESC, contact_score DESC
+            ) as email_rank
+        FROM final_scored_matches
+    )
+
+    -- Insert ONLY THE BEST MATCH PER EMAIL (Success DNA Applied)
+    INSERT INTO email_links_weighted (
+        email_id, company_id, contact_id, sender_original, email_original, company_name_linked, contact_name_linked, 
+        total_confidence_score, score_details
+    )
+    SELECT 
+        email_id, account_id, contact_id, original_sender, email_address, account_name, contact_name, 
+        total_score,
+        jsonb_build_object(
+            'account_score', account_score,
+            'contact_score', contact_score, 
+            'temporal_bonus', temporal_bonus,
+            'contact_temporal_bonus', contact_temporal_bonus,
+            'relationship_bonus', relationship_bonus,
+            'strategy_combination_bonus', strategy_combination_bonus,
+            'distinctiveness_bonus', distinctiveness_bonus,
+            'quality_penalty', quality_penalty,
+            'account_strategy', match_strategy,
+            'contact_strategy', contact_strategy,
+            'relationship_status', relationship_status,
+            'email_rank', email_rank,
+            'link_method', match_strategy || '+' || contact_strategy || '+' || relationship_status
+        )::text
+    FROM best_matches 
+    WHERE email_rank = 1  -- ONLY the best match per email
+    AND total_score >= 70;  -- Higher threshold for email precision
+
+"""
