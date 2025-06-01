@@ -38,3 +38,43 @@ def run_batch_matching_api():
 
 
 
+def contacts_matching():
+    # attach databases [standalone]
+
+
+    # created normalized views
+    contacts_response = httpx_query_db(NORMALIZED_CONTACTS)
+    companies_response = httpx_query_db(NORMALIZED_COMPANIES)
+
+
+    if contacts_response.get('success'):
+        logger.info('✅ Normalized Contacts View Created')
+    else:
+        logger.info('❌ Normalized Contacts View NOT Created')
+
+    if companies_response.get('success'):
+        logger.info('✅ Normalized Companies View Created')
+    else:
+        logger.info('❌ Normalized Companies View NOT Created')
+
+    
+    # run batch matching || SOMETHING IS FAULTY HERE !!!!!!!!!!!!!!!
+    response = run_batch_matching_api()
+
+    if not response.get('success'):
+        return {
+            'status': 'failed',
+            'message': '❌ Failed: Contacts could not be linked to Companies',
+            'details': response
+        } 
+
+    else:
+        return {
+            'status': 'success',
+            'message': '✅ Success: Contacts linked to Companies',
+            'details': response
+
+        }
+    
+
+# upsert contacts from matches ?
