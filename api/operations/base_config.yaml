@@ -1,0 +1,32 @@
+timezone:
+  reference: 'UTC'
+
+
+prefect:
+  task_retries:
+    default_retries: 2
+    
+    default_retry_delay_seconds: 30    
+    long_retry_delay_seconds: 60
+
+
+
+retention:
+  enabled: true
+
+  date_column: 'calculation_date'
+  days_to_keep: 365
+
+  delete_mode: 'hard'   # hard | soft
+  soft_delete_column: null   # required only if delete_mode = soft
+
+
+
+sectors:
+  - 'account_engagement'
+  - 'deal_health'
+  - 'all_revenue_data'
+
+  - 'revenue_health'
+  - 'payment_health'
+  - 'churn_risk'
