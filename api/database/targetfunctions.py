@@ -122,3 +122,116 @@ def validate_target_table_data(config: Dict) -> bool:
 #  Retention cleanup (YAML-driven, soft or hard delete)
 # ============================================================================================
 
+def apply_retention_policy(config: Dict) -> Dict:
+
+    table_cfg = config["target_table"]
+    retention = table_cfg.get("retention", {})
+
+    schema = table_cfg.get("schema", "public")
+    table_name = table_cfg["name"]
+
+
+    result = {
+        "schema": schema,
+        "table": table_name,
+        "status": "skipped",
+        "mode": None,
+        "rows_affected": 0,
+        "cutoff_date": None,
+        "error": None,
+    }
+
+
+    if not retention.get("enabled", False):
+        logger.info("Retention disabled — skipping cleanup")
+        return result
+
+
+    date_column = retention["date_column"]
+    days_to_keep = retention["days_to_keep"]
+    delete_mode = retention.get("delete_mode", "hard")
+
+
+    cutoff_date = (
+        datetime.utcnow().date() - timedelta(days=days_to_keep)
+    )
+
+
+    result["mode"] = delete_mode
+    result["cutoff_date"] = cutoff_date.isoformat()
+
+
+    try:
+        if delete_mode == "hard":
+            sql = f"""
+                DELETE FROM {schema}.{table_name}
+                WHERE {date_column} < :cutoff_date
+            """
+
+        elif delete_mode == "soft":
+            soft_col = retention.get("soft_delete_column")
+            if not soft_col:
+                raise RuntimeError(
+                    "soft_delete_column must be set for soft deletes"
+                )
+
+            sql = f"""
+                UPDATE {schema}.{table_name}
+                SET {soft_col} = TRUE
+                WHERE {date_column} < :cutoff_date
+            """
+
+        else:
+            raise RuntimeError(f"Unknown delete_mode: {delete_mode}")
+
+
+        rows_affected = execute_insert(
+            sql,
+            {"cutoff_date": cutoff_date}
+        )
+
+        result["rows_affected"] = rows_affected or 0
+        result["status"] = "success"
+
+        logger.info(
+            f"✅ Retention applied on {schema}.{table_name} "
+            f"(mode={delete_mode}, rows={result['rows_affected']})"
+        )
+
+        return result
+
+
+    except Exception as e:
+        result["status"] = "failed"
+        result["error"] = str(e)
+
+        logger.error(
+            f"❌ Retention failed on {schema}.{table_name}: {str(e)}"
+        )
+
+        raise
+
+
+
+
+
+# ============================================================================================
+#  master entrypoint for target table management
+# ============================================================================================
+def manage_target_table(config: Dict) -> Dict[str, bool]:
+
+    status = {}
+    
+
+    status['exists'] = check_target_table_exists(config)
+    
+
+    if status['exists']:
+        ensure_target_table_indexes(config)
+        status['has_data'] = validate_target_table_data(config)
+        
+    else:
+        status['has_data'] = False
+    
+
+    return status
