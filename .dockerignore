@@ -1,0 +1,104 @@
+# A REVISED PERMANENT TEMPLATE
+
+
+# Ignore Python cache files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+
+# Ignore virtual environments
+venv/
+.env/
+*.venv
+
+
+# Ignore dependency management tools
+Pipfile
+Pipfile.lock
+poetry.lock
+
+
+# Ignore OS-generated files
+.DS_Store
+Thumbs.db
+
+
+# Ignore Git files
+.git
+.gitignore
+
+
+# Ignore logs & temp files
+*.log
+*.tmp
+*.swp
+
+
+# Ignore development & testing tool
+.mypy_cache/
+.pytest_cache/
+coverage.*
+htmlcov/
+
+
+# Ignore IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+
+# Ignore Documentation
+README.md
+docs/
+*.md
+
+
+# Ignore Environment files (security!)
+.env
+.env.local
+.env.production
+
+
+# Database files (shouldn't be in repo anyway)
+*.db
+*.sqlite
+*.sqlite3
+
+
+# Logs (generate fresh in container)
+*.log
+logs/
+
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+tests/
+
+
+# Scripts (for local dev only)
+scripts/
+quickstart.sh
+
+
+# Redis dump
+dump.rdb
+
+
+# Prefect
+.prefect/
+
+
+# Backup files
+*.bak
+*.backup
