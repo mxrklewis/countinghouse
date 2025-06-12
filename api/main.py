@@ -44,3 +44,55 @@ logger = structlog.get_logger()
 
 
 
+@asynccontextmanager
+
+async def lifespan(app: FastAPI):
+    """
+    Application lifespan: startup and shutdown events.
+    """
+
+    # startup
+    logger.info(
+        "application_starting",
+        env=settings.APP_ENV,
+        public_url=settings.APP_PUBLIC_URL
+    )
+
+    # initialize database
+    init_db()
+
+    yield
+
+    # shutdown
+    logger.info("application_shutting_down")
+    engine.dispose()
+
+
+
+
+
+# create FastAPI app
+app = FastAPI(
+    title=settings.APP_NAME,
+    description="Secure Processing Engine for data operations and reporting with optional ML and AI Enhancements",
+    version="1.0.0",
+    lifespan=lifespan,
+    docs_url="/docs",
+    redoc_url="/redoc",
+)
+
+
+
+
+# CORS middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"] if settings.is_development else [],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+
+
