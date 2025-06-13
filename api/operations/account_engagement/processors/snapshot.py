@@ -191,3 +191,187 @@ def fetch_activity_snapshot(
 
 
 
+def fetch_transaction_snapshot(
+    account_id: str,
+    calculation_date: date,
+    config: dict
+) -> Dict[str, Any]:
+    """
+    extract transaction metrics snapshot for a given account and date.
+    
+    retrieves:
+        - transaction counts across multiple time windows (7d, 30d, 90d)
+        - revenue aggregation using transaction_amount_usd (succeeded only)
+        - weighted transaction counts (applying payment status weights)
+        - payment status distribution (succeeded/pending/failed counts)
+        - first and last transaction dates (for recency calculations)
+        - recent vs previous revenue (for trend analysis)
+    
+    tiered scoring consideration:
+        - succeeded: full weight (1.0)
+        - pending: partial weight (0.3) - intent exists, outcome uncertain
+        - failed: minimal weight (0.1) - intent exists, but no value delivered
+    
+    args:
+        account_id: target account identifier
+        calculation_date: date for which to calculate metrics
+        config: full configuration dictionary
+    
+    returns:
+        dictionary containing transaction snapshot metrics
+        returns empty dict if query fails or no data exists
+    """
+    
+    tx_config = config['transaction_metrics']
+    windows = tx_config['windows']
+    
+    short_term = windows['short_term_days']
+    medium_term = windows['medium_term_days']
+    long_term = windows['long_term_days']
+    
+    trend_cfg = tx_config['trend_comparison']
+    recent_days = trend_cfg['recent_window_days']
+    previous_days = trend_cfg['previous_window_days']
+    
+    recent_start = calculation_date - timedelta(days=recent_days - 1)
+    previous_start = calculation_date - timedelta(days=recent_days + previous_days - 1)
+    previous_end = calculation_date - timedelta(days=recent_days)
+    
+    # extract payment status weights for weighted calculations
+    status_weights = tx_config['payment_status']
+    succeeded_weight = status_weights['succeeded']['weight']
+    pending_weight = status_weights['pending']['weight']
+    failed_weight = status_weights['failed']['weight']
+    
+    query = """
+        WITH base AS (
+            SELECT
+                transaction_amount_usd,
+                payment_status,
+                DATE(transaction_date) AS local_date
+            FROM revenue_transactions
+            WHERE account_id = :account_id
+                AND transaction_amount_usd IS NOT NULL
+        )
+        SELECT
+            -- transaction counts by window
+            COUNT(*) FILTER (
+                WHERE local_date >= :calc_date - :short_term
+            ) AS count_7d,
+            
+            COUNT(*) FILTER (
+                WHERE local_date >= :calc_date - :medium_term
+            ) AS count_30d,
+            
+            COUNT(*) FILTER (
+                WHERE local_date >= :calc_date - :long_term
+            ) AS count_90d,
+            
+            -- revenue by window (succeeded only)
+            COALESCE(SUM(transaction_amount_usd) FILTER (
+                WHERE local_date >= :calc_date - :short_term
+                AND payment_status = 'succeeded'
+            ), 0) AS value_7d,
+            
+            COALESCE(SUM(transaction_amount_usd) FILTER (
+                WHERE local_date >= :calc_date - :medium_term
+                AND payment_status = 'succeeded'
+            ), 0) AS value_30d,
+            
+            COALESCE(SUM(transaction_amount_usd) FILTER (
+                WHERE local_date >= :calc_date - :long_term
+                AND payment_status = 'succeeded'
+            ), 0) AS value_90d,
+            
+            -- weighted transaction counts (for scoring)
+            COALESCE(SUM(
+                CASE payment_status
+                    WHEN 'succeeded' THEN :succeeded_weight
+                    WHEN 'pending' THEN :pending_weight
+                    WHEN 'failed' THEN :failed_weight
+                    ELSE 0
+                END
+            ) FILTER (
+                WHERE local_date >= :calc_date - :medium_term
+            ), 0) AS weighted_count_30d,
+            
+            -- payment status distribution (30d window)
+            COUNT(*) FILTER (
+                WHERE payment_status = 'succeeded'
+                AND local_date >= :calc_date - :medium_term
+            ) AS succeeded_count,
+            
+            COUNT(*) FILTER (
+                WHERE payment_status = 'pending'
+                AND local_date >= :calc_date - :medium_term
+            ) AS pending_count,
+            
+            COUNT(*) FILTER (
+                WHERE payment_status = 'failed'
+                AND local_date >= :calc_date - :medium_term
+            ) AS failed_count,
+            
+            -- recency
+            MAX(local_date) AS last_transaction_date,
+            MIN(local_date) AS first_transaction_date,
+            
+            -- trend comparison (succeeded only)
+            COALESCE(SUM(transaction_amount_usd) FILTER (
+                WHERE local_date >= :recent_start
+                AND payment_status = 'succeeded'
+            ), 0) AS recent_value,
+            
+            COALESCE(SUM(transaction_amount_usd) FILTER (
+                WHERE local_date >= :previous_start 
+                AND local_date < :previous_end
+                AND payment_status = 'succeeded'
+            ), 0) AS previous_value
+        FROM base;
+    """
+    
+    params = {
+        'account_id': account_id,
+        'calc_date': calculation_date,
+        'short_term': short_term,
+        'medium_term': medium_term,
+        'long_term': long_term,
+        'recent_start': recent_start,
+        'previous_start': previous_start,
+        'previous_end': previous_end,
+        'succeeded_weight': succeeded_weight,
+        'pending_weight': pending_weight,
+        'failed_weight': failed_weight
+    }
+    
+    try:
+        result = execute_query(query, params)
+        
+        if not result or not result[0]:
+            logger.warning(f"no transaction data found for account {account_id}")
+            return {}
+        
+        keys = [
+            'count_7d',
+            'count_30d',
+            'count_90d',
+            'value_7d',
+            'value_30d',
+            'value_90d',
+            'weighted_count_30d',
+            'succeeded_count',
+            'pending_count',
+            'failed_count',
+            'last_transaction_date',
+            'first_transaction_date',
+            'recent_value',
+            'previous_value'
+        ]
+        
+        snapshot = dict(zip(keys, result[0]))
+        logger.debug(f"transaction snapshot retrieved for account {account_id}: {snapshot}")
+        
+        return snapshot
+    
+    except Exception as e:
+        logger.error(f"transaction snapshot failed for account {account_id}: {e}")
+        return {}
