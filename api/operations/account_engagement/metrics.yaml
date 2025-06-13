@@ -1,0 +1,251 @@
+# =====================================================================================
+#  ACCOUNT ENGAGEMENT & HEALTH CONFIGURATION
+# =====================================================================================
+#  purpose: comprehensive configuration for calculating account engagement scores,
+#           account health scores, and composite risk classification
+#
+#  philosophy: 
+#    - engagement = communication behavior (emails, meetings, activity)
+#    - health = financial behavior (transactions, revenue, payment reliability)
+#    - composite = holistic account status combining both dimensions
+# =====================================================================================
+
+email_metrics:
+  activity_type: 'email'
+  reply_window_days: 7
+  
+  # fragile signal handling: only count outgoing if data exists
+  # rationale: outgoing emails may be under-recorded in CRM
+  fragile_outgoing: true
+  min_outgoing_threshold: 1  # if outgoing < this, treat as unreliable
+
+
+meeting_metrics:
+  activity_type: 'meeting'
+
+# =====================================================================================
+#  TRANSACTION METRICS CONFIGURATION
+# =====================================================================================
+
+transaction_metrics:
+  # payment status values and their scoring weights
+  # rationale: tiered approach - intent matters, but success matters more
+  payment_status:
+    succeeded:
+      weight: 1.0
+      counts_as_engagement: true
+      counts_as_health: true
+    pending:
+      weight: 0.3
+      counts_as_engagement: true
+      counts_as_health: false
+    failed:
+      weight: 0.1
+      counts_as_engagement: true
+      counts_as_health: false
+  
+  # time windows for transaction aggregation
+  windows:
+    short_term_days: 7
+    medium_term_days: 30
+    long_term_days: 90
+  
+  # trend comparison windows
+  trend_comparison:
+    recent_window_days: 30
+    previous_window_days: 30
+  
+  # transaction velocity thresholds
+  velocity:
+    high_threshold: 5  # transactions per 30 days
+    low_threshold: 1
+
+# =====================================================================================
+#  HISTORICAL CONTEXT & TRENDS
+# =====================================================================================
+
+historical_context:
+  # activity trend comparison
+  activity_trend:
+    recent_window_days: 7
+    previous_window_days: 7
+  
+  # activity count windows (for snapshot velocity metrics)
+  activity_windows:
+    short_term_days: 7
+    medium_term_days: 30
+  
+  # transaction trend comparison
+  transaction_trend:
+    recent_window_days: 30
+    previous_window_days: 30
+
+# =====================================================================================
+#  ENGAGEMENT SCORING (COMMUNICATION BEHAVIOR)
+# =====================================================================================
+
+engagement_scoring:
+  weights:
+    emails_received: 1.5
+    meetings: 2.0
+    unique_contacts: 1.0
+    opportunity_activity: 1.5
+  
+  # recency decay function
+  recency_decay:
+    half_life_days: 14
+    # formula: score * exp(-days_since_last / half_life)
+  
+  normalization:
+    max_score: 100
+    # raw score will be capped at max_score after decay applied
+  
+  # ghost risk detection (communication-based)
+  ghost_risk:
+    enabled: true
+    inactivity_days_threshold: 30
+    min_engagement_balance: 0.3  # emails_received / emails_sent
+    require_opportunity_activity: false
+
+# =====================================================================================
+#  ACCOUNT HEALTH SCORING (FINANCIAL BEHAVIOR)
+# =====================================================================================
+
+health_scoring:
+  weights:
+    transaction_count_30d: 1.0
+    transaction_value_30d: 2.0
+    avg_transaction_size: 1.5
+    payment_success_rate: 2.5
+  
+  # recency decay for transaction health
+  recency_decay:
+    half_life_days: 30
+  
+  normalization:
+    max_score: 100
+    # revenue normalization: log scale to handle wide value ranges
+    revenue_log_base: 10
+    revenue_scale_factor: 10
+  
+  # health risk thresholds
+  health_risk:
+    enabled: true
+    min_transaction_days_threshold: 60  # no transaction in 60 days = at risk
+    min_payment_success_rate: 0.7  # below 70% success rate = at risk
+    min_transaction_value_30d: 0  # zero revenue in 30 days = at risk
+
+
+
+
+# =====================================================================================
+#  COMPOSITE SCORING & CLASSIFICATION
+# =====================================================================================
+
+composite_scoring:
+  # how to weight engagement vs health in composite score
+  weights:
+    engagement_weight: 0.4
+    health_weight: 0.6
+  
+  # account status classification matrix
+  # based on engagement_score and health_score thresholds
+  classification:
+    healthy_engaged:
+      engagement_min: 60
+      health_min: 60
+      description: "high engagement, strong financial health"
+    
+    healthy_disengaged:
+      engagement_max: 59
+      health_min: 60
+      description: "low engagement, but strong financial health (passive customer)"
+    
+    engaged_at_risk:
+      engagement_min: 60
+      health_max: 59
+      description: "high engagement, weak financial health (upsell opportunity)"
+    
+    at_risk:
+      engagement_min: 30
+      engagement_max: 59
+      health_min: 30
+      health_max: 59
+      description: "moderate engagement and health (needs attention)"
+    
+    critical:
+      engagement_max: 29
+      health_max: 29
+      description: "low engagement, low health (churn risk)"
+    
+    ghost:
+      # special case: flagged by ghost_risk or health_risk
+      description: "no meaningful activity or transactions (dormant)"
+
+
+
+
+# =====================================================================================
+#  FRAGILE SIGNAL HANDLING
+# =====================================================================================
+
+fragile_signals:
+  # signals that may not exist or be unreliable
+  # only use these signals if they pass the reliability threshold
+  
+  outgoing_emails:
+    enabled: true
+    min_count: 1
+    # if outgoing < min_count, don't penalize low reply rate
+  
+  opportunity_linkage:
+    enabled: true
+    min_count: 1
+    # if no activities linked to opportunities, don't penalize ratio
+
+
+
+
+# =====================================================================================
+#  FALLBACK DEFAULTS
+# =====================================================================================
+
+fallback_defaults:
+  # activity metrics
+  emails_sent_count: 0
+  emails_received_count: 0
+  email_reply_rate: 0.0
+  meetings_count: 0
+  unique_contacts_touched: 0
+  engagement_balance: 0.0
+  opportunity_activity_ratio: 0.0
+  total_touchpoints: 0
+  activities_last_7d: 0
+  activities_last_30d: 0
+  days_since_last_activity: 999
+  engagement_trend: 'flat'
+  
+  # transaction metrics
+  transaction_count_7d: 0
+  transaction_count_30d: 0
+  transaction_count_90d: 0
+  transaction_value_7d: 0.0
+  transaction_value_30d: 0.0
+  transaction_value_90d: 0.0
+  avg_transaction_size: 0.0
+  days_since_last_transaction: 999
+  days_since_first_transaction: 999
+  transaction_trend: 'flat'
+  payment_success_rate: 0.0
+  payment_pending_rate: 0.0
+  payment_failed_rate: 0.0
+  
+  # scores
+  engagement_score: 0.0
+  account_health_score: 0.0
+  composite_score: 0.0
+  
+  # classification
+  is_ghost_risk: false
+  is_health_risk: false
+  account_status: 'unknown'
