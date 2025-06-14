@@ -153,3 +153,400 @@ def derive_activity_metrics(
 
 
 
+def derive_transaction_metrics(
+    snapshot: Dict[str, Any],
+    calculation_date: date,
+    config: dict
+) -> Dict[str, Any]:
+    """
+    derive base transaction metrics from snapshot data.
+    
+    calculates:
+        - transaction counts across time windows (7d, 30d, 90d)
+        - revenue aggregation (succeeded transactions only)
+        - average transaction size
+        - payment status distribution rates
+        - days since first/last transaction
+        - transaction trend (increasing/decreasing/flat)
+    
+    args:
+        snapshot: transaction snapshot from snapshot_layer
+        calculation_date: date for metric calculation
+        config: full configuration dictionary
+    
+    returns:
+        dictionary of derived transaction metrics
+    """
+    
+    defaults = config['fallback_defaults']
+    
+    if not snapshot:
+        return {
+            'transaction_count_7d': defaults['transaction_count_7d'],
+            'transaction_count_30d': defaults['transaction_count_30d'],
+            'transaction_count_90d': defaults['transaction_count_90d'],
+            'transaction_value_7d': defaults['transaction_value_7d'],
+            'transaction_value_30d': defaults['transaction_value_30d'],
+            'transaction_value_90d': defaults['transaction_value_90d'],
+            'avg_transaction_size': defaults['avg_transaction_size'],
+            'days_since_last_transaction': defaults['days_since_last_transaction'],
+            'days_since_first_transaction': defaults['days_since_first_transaction'],
+            'transaction_trend': defaults['transaction_trend'],
+            'payment_success_rate': defaults['payment_success_rate'],
+            'payment_pending_rate': defaults['payment_pending_rate'],
+            'payment_failed_rate': defaults['payment_failed_rate']
+        }
+    
+    count_30d = snapshot['count_30d']
+    value_30d = snapshot['value_30d']
+    
+    # average transaction size
+    avg_size = 0.0
+    if count_30d > 0:
+        avg_size = value_30d / count_30d
+    
+    # payment status rates
+    total_30d = (
+        snapshot['succeeded_count'] +
+        snapshot['pending_count'] +
+        snapshot['failed_count']
+    )
+    
+    success_rate = 0.0
+    pending_rate = 0.0
+    failed_rate = 0.0
+    
+    if total_30d > 0:
+        success_rate = snapshot['succeeded_count'] / total_30d
+        pending_rate = snapshot['pending_count'] / total_30d
+        failed_rate = snapshot['failed_count'] / total_30d
+    
+    # recency
+    last_transaction = snapshot['last_transaction_date']
+    first_transaction = snapshot['first_transaction_date']
+    
+    days_since_last = defaults['days_since_last_transaction']
+    days_since_first = defaults['days_since_first_transaction']
+    
+    if last_transaction:
+        days_since_last = (calculation_date - last_transaction).days
+    
+    if first_transaction:
+        days_since_first = (calculation_date - first_transaction).days
+    
+    # trend classification
+    recent_value = snapshot['recent_value']
+    previous_value = snapshot['previous_value']
+    
+    if recent_value > previous_value:
+        trend = 'increasing'
+    elif recent_value < previous_value:
+        trend = 'decreasing'
+    else:
+        trend = 'flat'
+    
+    metrics = {
+        'transaction_count_7d': snapshot['count_7d'],
+        'transaction_count_30d': count_30d,
+        'transaction_count_90d': snapshot['count_90d'],
+        'transaction_value_7d': round(snapshot['value_7d'], 2),
+        'transaction_value_30d': round(value_30d, 2),
+        'transaction_value_90d': round(snapshot['value_90d'], 2),
+        'avg_transaction_size': round(avg_size, 2),
+        'days_since_last_transaction': days_since_last,
+        'days_since_first_transaction': days_since_first,
+        'transaction_trend': trend,
+        'payment_success_rate': round(success_rate, 2),
+        'payment_pending_rate': round(pending_rate, 2),
+        'payment_failed_rate': round(failed_rate, 2)
+    }
+    
+    logger.debug(f"derived transaction metrics: {metrics}")
+    return metrics
+
+
+
+
+# =====================================================================================
+#  PHASE 2: SCORING
+# =====================================================================================
+
+
+def calculate_engagement_score(
+    metrics: Dict[str, Any],
+    config: dict
+) -> float:
+    """
+    calculate engagement score based on communication behavior.
+    
+    scoring components:
+        - emails received (weighted)
+        - meetings (weighted)
+        - unique contacts (weighted)
+        - opportunity activity (weighted)
+    
+    recency decay:
+        - exponential decay based on days since last activity
+        - formula: score * exp(-days / half_life)
+        - ensures recent activity is valued more than stale activity
+    
+    normalization:
+        - capped at max_score (default: 100)
+    
+    args:
+        metrics: derived activity metrics
+        config: full configuration dictionary
+    
+    returns:
+        engagement score (0-100)
+    """
+    
+    scoring = config['engagement_scoring']
+    weights = scoring['weights']
+    
+    # raw score calculation
+    raw_score = (
+        metrics['emails_received_count'] * weights['emails_received'] +
+        metrics['meetings_count'] * weights['meetings'] +
+        metrics['unique_contacts_touched'] * weights['unique_contacts'] +
+        (metrics['opportunity_activity_ratio'] * metrics['total_touchpoints']) * weights['opportunity_activity']
+    )
+    
+    # recency decay
+    half_life = scoring['recency_decay']['half_life_days']
+    days_since = metrics['days_since_last_activity']
+    decay_factor = exp(-days_since / half_life)
+    
+    # apply decay and normalize
+    score = raw_score * decay_factor
+    max_score = scoring['normalization']['max_score']
+    
+    final_score = round(min(score, max_score), 2)
+    logger.debug(f"engagement score: {final_score} (raw: {raw_score}, decay: {decay_factor})")
+    
+    return final_score
+
+
+
+
+def calculate_health_score(
+    metrics: Dict[str, Any],
+    config: dict
+) -> float:
+    """
+    calculate account health score based on financial behavior.
+    
+    scoring components:
+        - transaction count (weighted)
+        - transaction value (weighted, log-scaled)
+        - average transaction size (weighted, log-scaled)
+        - payment success rate (weighted heavily)
+    
+    log scaling rationale:
+        - revenue can vary by orders of magnitude
+        - log scale prevents ultra-high-value accounts from dominating
+        - preserves relative differences while normalizing range
+        - formula: log10(value + 1) to handle zero gracefully
+    
+    recency decay:
+        - exponential decay based on days since last transaction
+        - formula: score * exp(-days / half_life)
+    
+    normalization:
+        - capped at max_score (default: 100)
+    
+    args:
+        metrics: derived transaction metrics
+        config: full configuration dictionary
+    
+    returns:
+        health score (0-100)
+    """
+    
+    scoring = config['health_scoring']
+    weights = scoring['weights']
+    norm = scoring['normalization']
+    
+    # transaction count component
+    count_component = metrics['transaction_count_30d'] * weights['transaction_count_30d']
+    
+    # revenue component (log-scaled)
+    value_30d = metrics['transaction_value_30d']
+    if value_30d > 0:
+        log_value = log10(value_30d + 1)
+        value_component = log_value * norm['revenue_scale_factor'] * weights['transaction_value_30d']
+    else:
+        value_component = 0
+    
+    # average transaction size component (log-scaled)
+    avg_size = metrics['avg_transaction_size']
+    if avg_size > 0:
+        log_avg = log10(avg_size + 1)
+        avg_component = log_avg * norm['revenue_scale_factor'] * weights['avg_transaction_size']
+    else:
+        avg_component = 0
+    
+    # payment success rate component (critical)
+    success_rate = metrics['payment_success_rate']
+    success_component = success_rate * 100 * weights['payment_success_rate']
+    
+    raw_score = count_component + value_component + avg_component + success_component
+    
+    # recency decay
+    half_life = scoring['recency_decay']['half_life_days']
+    days_since = metrics['days_since_last_transaction']
+    decay_factor = exp(-days_since / half_life)
+    
+    # apply decay and normalize
+    score = raw_score * decay_factor
+    max_score = norm['max_score']
+    
+    final_score = round(min(score, max_score), 2)
+    logger.debug(f"health score: {final_score} (raw: {raw_score}, decay: {decay_factor})")
+    
+    return final_score
+
+
+
+
+def calculate_composite_score(
+    engagement_score: float,
+    health_score: float,
+    config: dict
+) -> float:
+    """
+    calculate composite score combining engagement and health.
+    
+    weighting philosophy:
+        - health matters more than engagement (default: 60/40 split)
+        - rationale: revenue is the ultimate validation of account value
+        - but engagement predicts future health and flags risks early
+    
+    args:
+        engagement_score: calculated engagement score
+        health_score: calculated health score
+        config: full configuration dictionary
+    
+    returns:
+        composite score (0-100)
+    """
+    
+    weights = config['composite_scoring']['weights']
+    
+    composite = (
+        engagement_score * weights['engagement_weight'] +
+        health_score * weights['health_weight']
+    )
+    
+    final_score = round(composite, 2)
+    logger.debug(f"composite score: {final_score} (engagement: {engagement_score}, health: {health_score})")
+    
+    return final_score
+
+
+
+
+# =====================================================================================
+#  PHASE 3: CLASSIFICATION
+# =====================================================================================
+
+
+def classify_ghost_risk(
+    activity_metrics: Dict[str, Any],
+    config: dict
+) -> bool:
+    """
+    determine if account exhibits ghost risk based on activity.
+    
+    ghost risk criteria:
+        - no activity for extended period
+        - low engagement balance (more sent than received)
+        - optionally: no opportunity activity
+    
+    interpretation:
+        - ghost = account is disengaged and not responding
+        - likely churning or already churned
+    
+    args:
+        activity_metrics: derived activity metrics
+        config: full configuration dictionary
+    
+    returns:
+        true if account is ghost risk, false otherwise
+    """
+    
+    ghost_cfg = config['engagement_scoring']['ghost_risk']
+    
+    if not ghost_cfg['enabled']:
+        return False
+    
+    days_inactive = activity_metrics['days_since_last_activity']
+    engagement_balance = activity_metrics['engagement_balance']
+    opportunity_ratio = activity_metrics['opportunity_activity_ratio']
+    
+    is_ghost = (
+        days_inactive > ghost_cfg['inactivity_days_threshold'] and
+        engagement_balance < ghost_cfg['min_engagement_balance']
+    )
+    
+    if ghost_cfg['require_opportunity_activity']:
+        is_ghost = is_ghost and (opportunity_ratio == 0)
+    
+    if is_ghost:
+        logger.info(f"ghost risk detected: inactive={days_inactive}d, balance={engagement_balance}")
+    
+    return is_ghost
+
+
+
+
+def classify_health_risk(
+    transaction_metrics: Dict[str, Any],
+    config: dict
+) -> bool:
+    """
+    determine if account exhibits health risk based on transactions.
+    
+    health risk criteria:
+        - no transactions for extended period
+        - low payment success rate
+        - zero revenue in recent window
+    
+    interpretation:
+        - health risk = account is financially unstable or inactive
+        - may indicate payment issues, budget cuts, or churn
+    
+    args:
+        transaction_metrics: derived transaction metrics
+        config: full configuration dictionary
+    
+    returns:
+        true if account is health risk, false otherwise
+    """
+    
+    health_cfg = config['health_scoring']['health_risk']
+    
+    if not health_cfg['enabled']:
+        return False
+    
+    days_no_transaction = transaction_metrics['days_since_last_transaction']
+    success_rate = transaction_metrics['payment_success_rate']
+    value_30d = transaction_metrics['transaction_value_30d']
+    
+    is_at_risk = (
+        days_no_transaction > health_cfg['min_transaction_days_threshold'] or
+        success_rate < health_cfg['min_payment_success_rate'] or
+        value_30d <= health_cfg['min_transaction_value_30d']
+    )
+    
+    if is_at_risk:
+        logger.info(
+            f"health risk detected: days_no_tx={days_no_transaction}, "
+            f"success_rate={success_rate}, value_30d={value_30d}"
+        )
+    
+    return is_at_risk
+
+
+
+
