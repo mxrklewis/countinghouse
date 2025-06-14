@@ -550,3 +550,88 @@ def classify_health_risk(
 
 
 
+def classify_account_status(
+    engagement_score: float,
+    health_score: float,
+    is_ghost: bool,
+    is_health_risk: bool,
+    config: dict
+) -> str:
+    """
+    classify account into status category based on scores and risk flags.
+    
+    classification matrix:
+        - healthy_engaged: high engagement + high health
+          → best case: active communication + strong revenue
+        
+        - healthy_disengaged: low engagement + high health
+          → passive customer: spending but not engaging
+          → action: monitor for churn signals
+        
+        - engaged_at_risk: high engagement + low health
+          → upsell opportunity: talking but not spending
+          → action: convert engagement into revenue
+        
+        - at_risk: moderate engagement + moderate health
+          → needs attention: neither strong nor critical
+          → action: intervention to prevent decline
+        
+        - critical: low engagement + low health
+          → churn risk: not engaging and not spending
+          → action: immediate intervention or offboard
+        
+        - ghost: flagged by ghost or health risk detection
+          → dormant account: no meaningful activity
+          → action: reactivation campaign or cleanup
+    
+    args:
+        engagement_score: calculated engagement score
+        health_score: calculated health score
+        is_ghost: ghost risk flag
+        is_health_risk: health risk flag
+        config: full configuration dictionary
+    
+    returns:
+        account status classification string
+    """
+    
+    classification = config['composite_scoring']['classification']
+    
+    # special case: ghost or severe health risk
+    if is_ghost or is_health_risk:
+        logger.info("account classified as ghost")
+        return 'ghost'
+    
+    # healthy engaged
+    if (engagement_score >= classification['healthy_engaged']['engagement_min'] and
+        health_score >= classification['healthy_engaged']['health_min']):
+        logger.info("account classified as healthy_engaged")
+        return 'healthy_engaged'
+    
+    # healthy disengaged
+    if (engagement_score <= classification['healthy_disengaged']['engagement_max'] and
+        health_score >= classification['healthy_disengaged']['health_min']):
+        logger.info("account classified as healthy_disengaged")
+        return 'healthy_disengaged'
+    
+    # engaged at risk
+    if (engagement_score >= classification['engaged_at_risk']['engagement_min'] and
+        health_score <= classification['engaged_at_risk']['health_max']):
+        logger.info("account classified as engaged_at_risk")
+        return 'engaged_at_risk'
+    
+    # at risk
+    if (classification['at_risk']['engagement_min'] <= engagement_score <= classification['at_risk']['engagement_max'] and
+        classification['at_risk']['health_min'] <= health_score <= classification['at_risk']['health_max']):
+        logger.info("account classified as at_risk")
+        return 'at_risk'
+    
+    # critical
+    if (engagement_score <= classification['critical']['engagement_max'] and
+        health_score <= classification['critical']['health_max']):
+        logger.info("account classified as critical")
+        return 'critical'
+    
+    # fallback
+    logger.warning("account status unknown - falling back to 'unknown'")
+    return 'unknown'
