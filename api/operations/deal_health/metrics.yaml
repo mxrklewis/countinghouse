@@ -1,0 +1,425 @@
+# -------------------------------------------------------------------------------------
+# FRAGILE SIGNAL HANDLING
+# -------------------------------------------------------------------------------------
+# Controls how to handle sparse or unreliable data fields
+# =====================================================================================
+
+fragile_signals:
+  # Activities table
+  activities:
+    flow_incoming:
+      enabled: false  # NOT RELIABLE per audit
+      fallback_behavior: 'ignore'
+      reason: 'Incoming activities sparsely recorded'
+    
+    flow_outgoing:
+      enabled: false  # NOT RELIABLE per audit
+      fallback_behavior: 'ignore'
+      reason: 'Outgoing activities sparsely recorded'
+    
+    activity_type_meeting:
+      enabled: false  # NOT RELIABLE per audit
+      fallback_behavior: 'treat_as_standard_activity'
+      reason: 'Meeting activities not consistently tracked'
+    
+    opportunity_id:
+      enabled: true
+      sparse: true  # CRITICAL: Not always present
+      min_coverage_threshold: 0.3  # Need 30%+ coverage to trust opp-specific metrics
+      fallback_behavior: 'use_temporal_inference'
+      reason: 'Activity-to-opportunity link is conditional'
+  
+  # Opportunities table
+  opportunities:
+    amount:
+      enabled: true
+      sparse: true
+      fallback_value: 0.0
+      zero_handling: 'treat_as_missing'  # amount=0 treated as incomplete data
+    
+    expected_close_date:
+      enabled: true
+      sparse: true
+      fallback_behavior: 'skip_forecast_metrics'
+    
+    close_date:
+      enabled: true
+      sparse: true  # Only for closed deals
+      fallback_behavior: 'expected'  # Normal to be NULL for open deals
+  
+  # Transactions table
+  transactions:
+    opportunity_id:
+      enabled: true
+      sparse: true  # CRITICAL: Not always present
+      fallback_behavior: 'account_level_attribution'
+      reason: 'Transaction-to-opportunity link is conditional'
+
+# -------------------------------------------------------------------------------------
+# ACTIVITY WINDOWS
+# -------------------------------------------------------------------------------------
+activity_windows:
+  short_term_days: 7
+  medium_term_days: 30
+  long_term_days: 90
+  activity_drought_threshold: 14  # Days without activity = drought
+
+# -------------------------------------------------------------------------------------
+# STAGE CONFIGURATION
+# -------------------------------------------------------------------------------------
+stages:
+  definitions:
+    0: 'closed_lost'
+    1: 'stage_1'
+    2: 'stage_2'
+    3: 'stage_3'
+    4: 'stage_4'
+    5: 'stage_5'
+    6: 'closed_won'
+  
+  # Historical benchmarks for stage duration (used for percentile calculations)
+  # These are conservative defaults - will be dynamically calculated from actual data
+  historical_duration_days:
+    1: 14   # Stage 1 typically takes 14 days
+    2: 21   # Stage 2 typically takes 21 days
+    3: 30   # Stage 3 typically takes 30 days
+    4: 21   # Stage 4 typically takes 21 days
+    5: 14   # Stage 5 typically takes 14 days
+  
+  # When to flag stage duration as concerning
+  duration_thresholds:
+    1:
+      warning: 21
+      critical: 35
+    2:
+      warning: 30
+      critical: 45
+    3:
+      warning: 45
+      critical: 60
+    4:
+      warning: 30
+      critical: 45
+    5:
+      warning: 21
+      critical: 35
+  
+  # Closed stages don't have duration concerns
+  closed_stages: [0, 6]
+  active_stages: [1, 2, 3, 4, 5]
+
+# -------------------------------------------------------------------------------------
+# HEALTH SCORING LOGIC (ACTIVITY-ONLY, NO TRANSACTIONS)
+# -------------------------------------------------------------------------------------
+health_scoring:
+  base_score: 60.0
+  max_score: 100.0
+  min_score: 0.0
+  
+  # Activity factor (weighted activities)
+  activity_points_multiplier: 4.0  # Points per weighted activity
+  max_activity_points: 40.0        # Cap at 40 points from activities
+  
+  # Direct activity boost (explicit linkage bonus)
+  direct_activity_boost_multiplier: 6.0  # Points per directly linked activity
+  max_direct_activity_boost: 20.0        # Cap at 20 points from direct links
+  
+  # Stage time penalties
+  stage_time_penalties:
+    moderate_days: 30
+    moderate_penalty: 10.0
+    severe_days: 60
+    severe_penalty: 25.0
+  
+  # Close date adjustments
+  close_date_adjustments:
+    past_due_penalty: 20.0
+    closing_soon_days: 14
+    closing_soon_bonus: 5.0
+  
+  # Risk level thresholds
+  risk_levels:
+    low_threshold: 70.0
+    medium_threshold: 50.0
+    critical_threshold: 30.0
+
+# -------------------------------------------------------------------------------------
+# VELOCITY SCORING
+# -------------------------------------------------------------------------------------
+velocity_scoring:
+  max_score: 100.0
+  
+  # Activities per day in stage (normalized)
+  base_calculation: 'activities_30d / stage_duration_days'
+  
+  # Fallback for brand new deals (stage_duration_days = 0)
+  new_deal_fallback: 'activities_7d * 2'  # Optimistic initial velocity
+  
+  # Velocity benchmarks
+  excellent_velocity: 2.0    # 2+ activities per day = 100 score
+  good_velocity: 1.0         # 1 activity per day = 75 score
+  moderate_velocity: 0.5     # 0.5 activities per day = 50 score
+  poor_velocity: 0.2         # 0.2 activities per day = 25 score
+
+# -------------------------------------------------------------------------------------
+# STAGE VELOCITY SCORING
+# -------------------------------------------------------------------------------------
+stage_velocity:
+  # How quickly deals move through stages (compared to historical average)
+  percentile_scoring:
+    p90: 100  # Top 10% fastest = 100 score
+    p75: 85
+    p50: 70
+    p25: 50
+    p10: 30   # Bottom 10% slowest = 30 score
+  
+  # Penalty for stage regression
+  regression_penalty: 30.0
+
+# -------------------------------------------------------------------------------------
+# ACTIVITY ATTRIBUTION (SMART TEMPORAL PROXIMITY)
+# -------------------------------------------------------------------------------------
+activity_attribution:
+  # Direct linkage (activity.opportunity_id matches)
+  direct_linkage:
+    enabled: true
+    weight: 1.0  # Full weight for explicit links
+    boost_per_direct_activity: 2.0  # Extra points per direct link in health score
+  
+  # Temporal proximity (account-level activities)
+  temporal_proximity:
+    enabled: true
+    
+    # Decay curve based on days from last opportunity update
+    decay_thresholds:
+      excellent:
+        days: 7      # 0-7 days from last update
+        confidence: 1.0  # 100% confidence
+      good:
+        days: 14     # 8-14 days
+        confidence: 0.8  # 80% confidence
+      moderate:
+        days: 30     # 15-30 days
+        confidence: 0.6  # 60% confidence
+      poor:
+        days: 60     # 31-60 days
+        confidence: 0.4  # 40% confidence
+      minimal:
+        days: 999    # 60+ days
+        confidence: 0.2  # 20% confidence
+    
+    # Special cases
+    before_creation_penalty: 0.1  # Activities before deal existed (10%)
+    closed_deal_penalty: 0.05     # Activities on closed deals (stage 0 or 6) (5%)
+  
+  # Multi-deal distribution
+  multi_deal_awareness:
+    enabled: true
+    # When multiple deals exist on same account, distribute activity weight
+    # proportionally based on temporal proximity to each deal
+
+# -------------------------------------------------------------------------------------
+# TRANSACTION ATTRIBUTION (SAME AS ACTIVITIES)
+# -------------------------------------------------------------------------------------
+transaction_attribution:
+  direct_linkage:
+    enabled: true
+    weight: 1.0
+    boost_per_direct_transaction: 1.5
+  
+  temporal_proximity:
+    enabled: true
+    decay_thresholds:
+      excellent:
+        days: 7
+        confidence: 1.0
+      good:
+        days: 14
+        confidence: 0.8
+      moderate:
+        days: 30
+        confidence: 0.6
+      poor:
+        days: 60
+        confidence: 0.4
+      minimal:
+        days: 999
+        confidence: 0.2
+    before_creation_penalty: 0.1
+    closed_deal_penalty: 0.05
+  
+  multi_deal_awareness:
+    enabled: true
+
+# -------------------------------------------------------------------------------------
+# TRANSACTION HEALTH
+# -------------------------------------------------------------------------------------
+transaction_health:
+  # Fulfillment rate = total_transacted / deal_amount
+  excellent_fulfillment: 1.0    # 100%+ = excellent
+  good_fulfillment: 0.75        # 75%+ = good
+  concerning_fulfillment: 0.5   # 50%+ = concerning
+  poor_fulfillment: 0.25        # <25% = poor
+  
+  # Bonus for any transaction activity
+  transaction_activity_bonus: 10.0  # Add 10 points if any transactions exist
+
+# -------------------------------------------------------------------------------------
+# FORECAST RELIABILITY
+# -------------------------------------------------------------------------------------
+forecast_reliability:
+  # Track how many times expected_close_date has changed
+  # Requires historical tracking (will implement via stage_history or separate table)
+  
+  stability_scoring:
+    no_changes: 100.0        # Close date never changed = 100
+    one_change: 85.0         # Changed once = 85
+    two_changes: 70.0        # Changed twice = 70
+    three_plus_changes: 50.0 # 3+ changes = 50
+  
+  # Slippage penalty
+  per_day_slip_penalty: 0.5  # -0.5 points per day slipped
+  max_slip_penalty: 20.0
+
+# -------------------------------------------------------------------------------------
+# DEAL FLAGS
+# -------------------------------------------------------------------------------------
+deal_flags:
+  is_stalled:
+    no_activity_days: 21        # No activity for 21+ days = stalled
+    stuck_in_stage_days: 60     # In same stage for 60+ days = stalled
+  
+  is_at_risk:
+    health_score_threshold: 50.0  # Health < 50 = at risk
+    past_due_close_date: true     # Past expected close = at risk
+    has_regressed: true           # Moved backwards = at risk
+  
+  needs_attention:
+    # Triggered if ANY of these are true:
+    is_stalled: true
+    is_at_risk: true
+    low_data_completeness_threshold: 40.0  # <40% complete = needs attention
+
+# -------------------------------------------------------------------------------------
+# ENGAGEMENT MOMENTUM
+# -------------------------------------------------------------------------------------
+engagement_momentum:
+  # Compare recent activity to historical average
+  lookback_windows:
+    recent: 7    # Last 7 days
+    baseline: 30 # Previous 30 days (excluding last 7)
+  
+  classification:
+    # momentum_ratio = activities_last_7d / (activities_30d / 30 * 7)
+    # Essentially: is last week above/below weekly average?
+    accelerating_threshold: 1.5   # 50% above average
+    declining_threshold: 0.5      # 50% below average
+    stalled_threshold: 0.1        # Virtually no activity
+    # Between 0.5-1.5 = stable
+
+# -------------------------------------------------------------------------------------
+# DATA COMPLETENESS SCORING
+# -------------------------------------------------------------------------------------
+data_completeness:
+  field_weights:
+    # Core deal fields
+    opportunity_id: 10.0
+    account_id: 10.0
+    current_stage: 10.0
+    deal_amount: 15.0           # Critical for revenue forecasting
+    expected_close_date: 15.0   # Critical for pipeline management
+    
+    # Activity data
+    activities_last_30_days: 10.0
+    opp_specific_activity_count: 5.0
+    
+    # Transaction data
+    total_transacted_amount: 10.0
+    
+    # Stage history
+    stage_duration_days: 5.0
+    
+    # Forecast data
+    close_date_slip_days: 5.0
+    forecast_stability_score: 5.0
+  
+  # How to handle zero values
+  zero_value_treatment:
+    deal_amount: 'incomplete'           # amount=0 is incomplete
+    activities_last_30_days: 'complete' # 0 activities is valid (just bad)
+    total_transacted_amount: 'complete' # 0 transactions is valid
+
+# -------------------------------------------------------------------------------------
+# BATCH PROCESSING
+# -------------------------------------------------------------------------------------
+batch_processing:
+  # Which opportunities to process
+  inclusion_criteria:
+    # Active deals
+    include_active: true
+    active_stage_range: [1, 5]
+    
+    # Recently closed deals (for post-close analysis)
+    include_recently_closed: true
+    closed_retention_days: 90  # Keep closed deals for 90 days
+  
+  # Performance settings
+  batch_size: 100  # Process 100 opportunities per batch
+  parallel_workers: 4  # Number of parallel workers (adjust based on DB capacity)
+  
+  # Error handling
+  max_retries: 3
+  retry_delay_seconds: 5
+  continue_on_error: true  # Don't stop batch if single opportunity fails
+
+# -------------------------------------------------------------------------------------
+# DATA RETENTION
+# -------------------------------------------------------------------------------------
+data_retention:
+  deal_health_daily:
+    retention_days: 365  # Keep 1 year of daily snapshots
+    archive_after_days: 180  # Move to cold storage after 6 months
+  
+  cleanup_schedule:
+    enabled: true
+    run_frequency: 'daily'  # Clean up old data daily
+    run_time_utc: '02:00'   # 2 AM UTC
+
+# -------------------------------------------------------------------------------------
+# ALERTING THRESHOLDS
+# -------------------------------------------------------------------------------------
+alerting:
+  enabled: true
+  
+  alert_conditions:
+    critical_risk:
+      risk_level: 'critical'
+      notify: ['sales_manager', 'sales_rep']
+    
+    high_value_at_risk:
+      risk_level: ['high', 'critical']
+      min_deal_amount: 50000.0
+      notify: ['sales_director', 'sales_manager']
+    
+    stalled_high_value:
+      is_stalled: true
+      min_deal_amount: 25000.0
+      notify: ['sales_manager']
+    
+    forecast_slippage:
+      close_date_slip_days: 14
+      notify: ['sales_manager']
+
+# -------------------------------------------------------------------------------------
+# QUERY PERFORMANCE
+# -------------------------------------------------------------------------------------
+query_optimization:
+  # Use materialized views for expensive aggregations
+  use_materialized_views: false  # Enable if performance is an issue
+  
+  # Query timeout
+  query_timeout_seconds: 30
+  
+  # Result caching
+  enable_result_cache: false  # Set true in production with Redis
+  cache_ttl_seconds: 300  # 5 minutes
