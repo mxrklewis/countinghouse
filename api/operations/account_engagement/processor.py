@@ -195,3 +195,79 @@ def process_account_engagement_per_account(
 
 
 
+def process_account_engagement(
+    config: dict,
+    calculation_date: date,
+    account_ids: List[str] = None
+) -> List[Dict[str, Any]]:
+    """
+    process engagement and health metrics for multiple accounts.
+    
+    batch processing workflow:
+        1. retrieve account list (if not provided)
+        2. iterate through accounts
+        3. process each account individually
+        4. collect results
+        5. return aggregated results
+    
+    resilience:
+        - individual account failures don't stop the batch
+        - failed accounts get default values
+        - comprehensive logging for debugging
+    
+    args:
+        calculation_date: date for metric calculation
+        config: full configuration dictionary
+        account_ids: optional list of specific accounts to process
+                    if none, processes all accounts
+    
+    returns:
+        list of metrics dictionaries, one per account
+    """
+    
+    results = []
+    
+    try:
+        # step 1: determine accounts to process
+        if account_ids is None:
+            account_ids = get_available_accounts()
+        
+        if not account_ids:
+            logger.warning("no accounts found to process")
+            return results
+        
+        logger.info(f"starting batch processing for {len(account_ids)} accounts on {calculation_date}")
+        
+        # step 2: process each account
+        for idx, account_id in enumerate(account_ids, 1):
+            logger.debug(f"processing account {idx}/{len(account_ids)}: {account_id}")
+            
+            metrics = process_account_engagement_per_account(
+                account_id=account_id,
+                calculation_date=calculation_date,
+                config=config
+            )
+            
+            results.append(metrics)
+        
+        # step 3: summary logging
+        successful = sum(1 for r in results if r.get('account_status') != 'unknown')
+        failed = len(results) - successful
+        
+        logger.info(
+            f"✅ batch processing complete | "
+            f"total: {len(results)} | successful: {successful} | failed: {failed}"
+        )
+        
+        # step 4: status distribution summary
+        status_distribution = {}
+        for result in results:
+            status = result.get('account_status', 'unknown')
+            status_distribution[status] = status_distribution.get(status, 0) + 1
+        
+        logger.info(f"status distribution: {status_distribution}")
+        
+    except Exception as e:
+        logger.error(f"❌ batch processing failed catastrophically: {str(e)}")
+    
+    return results
