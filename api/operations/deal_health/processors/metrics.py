@@ -324,3 +324,366 @@ def calculate_transaction_metrics_simple(
 # BASE METRIC 3: Stage Performance (Unchanged)
 # -------------------------------------------------------------------------------------
 
+def calculate_stage_performance(
+    stage_history: List[Dict],
+    current_stage: int,
+    stage_duration_days: int,
+    benchmarks: Dict[str, float],
+    config: Dict
+) -> Dict[str, Any]:
+    """Calculate stage-specific performance metrics."""
+    
+    # Calculate percentile
+    if benchmarks and stage_duration_days > 0:
+        if stage_duration_days <= benchmarks['p25']:
+            percentile = 25.0 * (stage_duration_days / benchmarks['p25']) if benchmarks['p25'] > 0 else 0
+        elif stage_duration_days <= benchmarks['p50']:
+            percentile = 25.0 + 25.0 * ((stage_duration_days - benchmarks['p25']) / 
+                                        (benchmarks['p50'] - benchmarks['p25']))
+        elif stage_duration_days <= benchmarks['p75']:
+            percentile = 50.0 + 25.0 * ((stage_duration_days - benchmarks['p50']) / 
+                                        (benchmarks['p75'] - benchmarks['p50']))
+        elif stage_duration_days <= benchmarks['p90']:
+            percentile = 75.0 + 15.0 * ((stage_duration_days - benchmarks['p75']) / 
+                                        (benchmarks['p90'] - benchmarks['p75']))
+        else:
+            percentile = 90.0 + min(10.0, (stage_duration_days - benchmarks['p90']) / benchmarks['p90'] * 10)
+    else:
+        percentile = None
+    
+    # Check for regression
+    has_regressed = False
+    if len(stage_history) >= 2:
+        for i in range(len(stage_history) - 1):
+            current_entry = stage_history[i]
+            next_entry = stage_history[i + 1]
+            
+            if next_entry['stage'] < current_entry['stage'] and next_entry['stage'] != 0:
+                has_regressed = True
+                break
+    
+    # Detect skipped stages
+    stages_skipped = []
+    if len(stage_history) >= 2:
+        for i in range(len(stage_history) - 1):
+            current_entry = stage_history[i]
+            next_entry = stage_history[i + 1]
+            
+            if next_entry['stage'] > current_entry['stage'] + 1 and next_entry['stage'] != 6:
+                for skipped_stage in range(current_entry['stage'] + 1, next_entry['stage']):
+                    stages_skipped.append(skipped_stage)
+    
+    # Progression velocity
+    if stage_history and len(stage_history) > 1:
+        total_days = sum(s['days_in_stage'] for s in stage_history)
+        stages_progressed = len(stage_history) - 1
+        progression_velocity = stages_progressed / total_days if total_days > 0 else 0.0
+    else:
+        progression_velocity = 0.0
+    
+    return {
+        'stage_duration_days': stage_duration_days,
+        'stage_duration_percentile': round(percentile, 1) if percentile is not None else None,
+        'has_regressed': has_regressed,
+        'stages_skipped': stages_skipped,
+        'progression_velocity': round(progression_velocity, 4)
+    }
+
+
+# -------------------------------------------------------------------------------------
+# BASE METRIC 4: Forecast Reliability (Placeholder)
+# -------------------------------------------------------------------------------------
+
+def calculate_forecast_reliability(
+    opportunity_id: str,
+    expected_close_date: Optional[date],
+    config: Dict
+) -> Dict[str, Any]:
+    """Placeholder for forecast reliability metrics."""
+    return {
+        'forecast_stability_score': None,
+        'close_date_slip_days': None,
+        'close_date_change_count': 0
+    }
+
+
+# =====================================================================================
+# PHASE 2: SCORING & CLASSIFICATION
+# =====================================================================================
+
+# -------------------------------------------------------------------------------------
+# SCORE 1: Health Score (FIXED - No Transaction Influence)
+# -------------------------------------------------------------------------------------
+
+def calculate_health_score(
+    deal_basics: Dict,
+    activity_metrics: Dict,
+    stage_performance: Dict,
+    config: Dict
+) -> float:
+    """
+    Calculate composite health score (0-100).
+    
+    FORMULA (SIMPLIFIED):
+    = base_score (60)
+    + weighted_activity_contribution (0-40 points)
+    + direct_activity_boost (0-20 points)
+    - stage_duration_penalty (0-25 points)
+    + close_date_factor (-20 to +5 points)
+    - regression_penalty (0-15 points)
+    
+    REMOVED: All transaction influence
+    
+    Returns:
+        Float between 0-100
+    """
+    
+    health_cfg = config['health_scoring']
+    score = float(health_cfg['base_score'])
+    
+    # Activity Factor - Uses WEIGHTED score (not raw count)
+    weighted_activities = activity_metrics['weighted_activity_score_30d']
+    activity_points = min(
+        health_cfg['max_activity_points'],
+        weighted_activities * health_cfg['activity_points_multiplier']
+    )
+    score += activity_points
+    
+    # Direct Activity Boost (explicit linkage bonus)
+    direct_count = activity_metrics['opp_specific_activity_count']
+    direct_boost = min(
+        health_cfg['max_direct_activity_boost'],
+        direct_count * health_cfg['direct_activity_boost_multiplier']
+    )
+    score += direct_boost
+    
+    # Stage Duration Penalty
+    stage_penalties = health_cfg['stage_time_penalties']
+    if stage_performance['stage_duration_days'] > stage_penalties['severe_days']:
+        score -= stage_penalties['severe_penalty']
+    elif stage_performance['stage_duration_days'] > stage_penalties['moderate_days']:
+        score -= stage_penalties['moderate_penalty']
+    
+    # Close Date Factor
+    close_adjustments = health_cfg['close_date_adjustments']
+    days_to_close = deal_basics['days_to_expected_close']
+    
+    if days_to_close is not None:
+        if days_to_close < 0:
+            score -= close_adjustments['past_due_penalty']
+        elif 0 <= days_to_close <= close_adjustments['closing_soon_days']:
+            score += close_adjustments['closing_soon_bonus']
+    
+    # Regression Penalty
+    if stage_performance['has_regressed']:
+        score -= 15.0
+    
+    # Clamp to 0-100
+    score = max(0.0, min(100.0, score))
+    
+    return round(score, 2)
+
+
+# -------------------------------------------------------------------------------------
+# SCORE 2: Risk Level Classification (Unchanged)
+# -------------------------------------------------------------------------------------
+
+def classify_risk_level(health_score: float, config: Dict) -> str:
+    """Classify deal risk level based on health score."""
+    risk_cfg = config['health_scoring']['risk_levels']
+    
+    if health_score >= risk_cfg['low_threshold']:
+        return 'low'
+    elif health_score >= risk_cfg['medium_threshold']:
+        return 'medium'
+    elif health_score >= risk_cfg['critical_threshold']:
+        return 'high'
+    else:
+        return 'critical'
+
+
+# -------------------------------------------------------------------------------------
+# SCORE 3: Stage Velocity Score
+# -------------------------------------------------------------------------------------
+
+def calculate_stage_velocity_score(
+    stage_performance: Dict,
+    activity_metrics: Dict,
+    config: Dict
+) -> float:
+    """Calculate how quickly the deal is moving (0-100)."""
+    
+    velocity_cfg = config['velocity_scoring']
+    stage_velocity_cfg = config['stage_velocity']
+    
+    stage_days = stage_performance['stage_duration_days']
+    
+    # Use WEIGHTED activities for velocity (more accurate)
+    if stage_days > 0:
+        activity_rate = activity_metrics['weighted_activity_score_30d'] / stage_days
+    else:
+        activity_rate = activity_metrics['weighted_activity_score_7d'] * 2
+    
+    if activity_rate >= velocity_cfg['excellent_velocity']:
+        base_score = 100.0
+    elif activity_rate >= velocity_cfg['good_velocity']:
+        ratio = (activity_rate - velocity_cfg['good_velocity']) / \
+                (velocity_cfg['excellent_velocity'] - velocity_cfg['good_velocity'])
+        base_score = 75.0 + (25.0 * ratio)
+    elif activity_rate >= velocity_cfg['moderate_velocity']:
+        ratio = (activity_rate - velocity_cfg['moderate_velocity']) / \
+                (velocity_cfg['good_velocity'] - velocity_cfg['moderate_velocity'])
+        base_score = 50.0 + (25.0 * ratio)
+    elif activity_rate >= velocity_cfg['poor_velocity']:
+        ratio = (activity_rate - velocity_cfg['poor_velocity']) / \
+                (velocity_cfg['moderate_velocity'] - velocity_cfg['poor_velocity'])
+        base_score = 25.0 + (25.0 * ratio)
+    else:
+        base_score = 25.0 * (activity_rate / velocity_cfg['poor_velocity']) if velocity_cfg['poor_velocity'] > 0 else 0
+    
+    percentile = stage_performance['stage_duration_percentile']
+    if percentile is not None:
+        if percentile <= 25:
+            percentile_adjustment = 10.0
+        elif percentile <= 50:
+            percentile_adjustment = 5.0
+        elif percentile <= 75:
+            percentile_adjustment = 0.0
+        else:
+            percentile_adjustment = -10.0
+        base_score += percentile_adjustment
+    
+    if stage_performance['has_regressed']:
+        base_score -= stage_velocity_cfg['regression_penalty']
+    
+    score = max(0.0, min(100.0, base_score))
+    return round(score, 2)
+
+
+# -------------------------------------------------------------------------------------
+# SCORE 4: Engagement Momentum
+# -------------------------------------------------------------------------------------
+
+def classify_engagement_momentum(
+    activity_metrics: Dict,
+    config: Dict
+) -> str:
+    """Classify engagement trend."""
+    
+    momentum_cfg = config['engagement_momentum']
+    
+    # Use RAW counts for momentum (easier to understand)
+    recent_activities = activity_metrics['activities_last_7_days']
+    total_30d = activity_metrics['activities_last_30_days']
+    
+    baseline_activities = total_30d - recent_activities
+    recent_rate = recent_activities / 7.0
+    baseline_rate = baseline_activities / 23.0 if baseline_activities > 0 else 0.0
+    
+    if baseline_rate > 0:
+        momentum_ratio = recent_rate / baseline_rate
+    else:
+        if recent_activities >= 5:
+            return 'accelerating'
+        elif recent_activities >= 2:
+            return 'stable'
+        elif recent_activities >= 1:
+            return 'declining'
+        else:
+            return 'stalled'
+    
+    if momentum_ratio >= momentum_cfg['classification']['accelerating_threshold']:
+        return 'accelerating'
+    elif momentum_ratio >= 1.0:
+        return 'stable'
+    elif momentum_ratio >= momentum_cfg['classification']['declining_threshold']:
+        return 'declining'
+    else:
+        return 'stalled'
+
+
+# =====================================================================================
+# PHASE 3: ADVANCED METRICS & FLAGS
+# =====================================================================================
+
+def is_deal_stalled(activity_metrics: Dict, stage_performance: Dict, config: Dict) -> bool:
+    """Determine if deal is stalled."""
+    flags_cfg = config['deal_flags']['is_stalled']
+    
+    days_since_activity = activity_metrics['days_since_last_activity']
+    if days_since_activity is not None and days_since_activity > flags_cfg['no_activity_days']:
+        return True
+    
+    if stage_performance['stage_duration_days'] > flags_cfg['stuck_in_stage_days']:
+        return True
+    
+    return False
+
+
+def is_deal_at_risk(health_score: float, risk_level: str, deal_basics: Dict, 
+                    stage_performance: Dict, config: Dict) -> bool:
+    """Determine if deal is at risk."""
+    flags_cfg = config['deal_flags']['is_at_risk']
+    
+    if health_score < flags_cfg['health_score_threshold']:
+        return True
+    
+    if risk_level in ['high', 'critical']:
+        return True
+    
+    days_to_close = deal_basics['days_to_expected_close']
+    if days_to_close is not None and days_to_close < 0:
+        return True
+    
+    if stage_performance['has_regressed']:
+        return True
+    
+    return False
+
+
+def needs_attention(is_stalled: bool, is_at_risk: bool, 
+                   data_completeness_score: float, config: Dict) -> bool:
+    """Determine if deal needs immediate attention."""
+    flags_cfg = config['deal_flags']['needs_attention']
+    
+    if is_stalled or is_at_risk:
+        return True
+    
+    completeness_threshold = flags_cfg['low_data_completeness_threshold']
+    if data_completeness_score < completeness_threshold:
+        return True
+    
+    return False
+
+
+def calculate_data_completeness_score(all_metrics: Dict, config: Dict) -> float:
+    """Calculate data completeness score (0-100)."""
+    
+    weights = config['data_completeness']['field_weights']
+    zero_treatment = config['data_completeness']['zero_value_treatment']
+    
+    total_weight = sum(weights.values())
+    achieved_weight = 0.0
+    
+    for field, weight in weights.items():
+        value = all_metrics.get(field)
+        
+        if value is None:
+            continue
+        
+        if field in zero_treatment:
+            treatment = zero_treatment[field]
+            
+            if treatment == 'incomplete' and value == 0:
+                continue
+            elif treatment == 'complete':
+                achieved_weight += weight
+        else:
+            achieved_weight += weight
+    
+    if total_weight > 0:
+        completeness = (achieved_weight / total_weight) * 100.0
+    else:
+        completeness = 100.0
+    
+    return round(completeness, 2)
