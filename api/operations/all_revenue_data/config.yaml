@@ -1,0 +1,289 @@
+# Database Configuration
+database:
+  schema: 'public'
+
+  # required raw tables with their validation rules
+  required_tables:
+    revenue_transactions:
+      columns:
+        - 'id'
+        - 'account_id'
+        - 'opportunity_id'
+        - 'purchaser_name'
+        - 'customer_id'
+        - 'purchaser_email'
+        - 'purchaser_phone'
+        - 'transaction_amount'
+        - 'currency'
+        - 'transaction_amount_usd'
+        - 'payment_status'
+        - 'failure_code'
+        - 'failure_message'
+        - 'transaction_type'
+        - 'payment_method'
+        - 'approximate_location'
+        - 'card_last_4'
+        - 'card_expiry'
+        - 'subscription_id'
+        - 'invoice_id'
+        - 'transaction_date'
+        - 'last_updated'
+        - 'data_source'
+
+
+    invoices:
+      columns:
+        - 'id'
+        - 'customer_id'
+        - 'transaction_id'
+        - 'subscription_id'
+        - 'status'
+        - 'total'
+        - 'amount_due'
+        - 'amount_paid'
+        - 'amount_remaining'
+        - 'currency'
+        - 'total_usd'
+        - 'amount_due_usd'
+        - 'amount_paid_usd'
+        - 'amount_remaining_usd'
+        - 'collection_method'
+        - 'billing_reason'
+        - 'attempt_count'
+        - 'auto_advance'
+        - 'created_at'
+        - 'paid_at'
+        - 'finalized_at'
+        - 'updated_at'
+        - 'data_source'
+      
+
+    subscriptions:
+      columns:
+        - 'id'
+        - 'customer_id'
+        - 'status'
+        - 'current_period_start'
+        - 'current_period_end'
+        - 'cancel_at'
+        - 'clicked_canceled_at'
+        - 'ended_at'
+        - 'trial_start'
+        - 'trial_end'
+        - 'billing_period'
+        - 'billing_period_unit'
+        - 'billing_period_value'
+        - 'currency'
+        - 'plan_id'
+        - 'plan_name'
+        - 'plan_amount'
+        - 'plan_amount_usd'
+        - 'collection_method'
+        - 'days_until_due'
+        - 'quantity'
+        - 'has_scheduled_changes'
+        - 'data_source'
+        - 'metadata'
+        - 'created_at'
+        - 'updated_at'
+
+
+
+# =====================================================================================
+# TARGET TABLES CONFIGURATION
+# =====================================================================================
+
+target_table:
+  
+  #====================================================================================
+  # TABLE 1: REVENUE HEALTH DAILY
+  #====================================================================================
+
+  name: 'revenue_health_daily'
+  schema: 'public'
+
+  required: true
+  require_rows: false  # require at least one row of data - false for now 
+
+  description: 'Daily revenue health snapshot per customer'
+
+  primary_key:
+    - 'customer_id'
+    - 'calculation_date'
+  
+
+  indexes:
+    - name: 'idx_rhd_customer_id'
+      columns: ['customer_id']
+      description: 'Customer lookup'
+    
+    - name: 'idx_rhd_calc_date'
+      columns: ['calculation_date']
+      description: 'Time-series queries'
+    
+    - name: 'idx_rhd_account_id'
+      columns: ['account_id']
+      where: 'account_id IS NOT NULL'
+      description: 'External account reference'
+    
+    - name: 'idx_rhd_health_score'
+      columns: ['revenue_health_score']
+      description: 'Health score distribution queries'
+    
+    - name: 'idx_rhd_active_subs'
+      columns: ['has_active_subscription', 'calculation_date']
+      where: 'has_active_subscription = true'
+      description: 'Active customer queries'
+  
+  columns:
+    # Core identifiers
+    customer_id:
+      type: 'uuid'
+      nullable: false
+      description: 'Primary key - customer identifier'
+    
+    calculation_date:
+      type: 'date'
+      nullable: false
+      description: 'Primary key - date of calculation (UTC)'
+    
+    account_id:
+      type: 'uuid'
+      nullable: true
+      description: 'External account reference (not for joining)'
+    
+    # MRR & ARR
+    current_mrr_usd:
+      type: 'decimal(15,4)'
+      nullable: false
+      default: 0.0
+      description: 'Monthly recurring revenue in USD'
+    
+    current_arr_usd:
+      type: 'decimal(15,4)'
+      nullable: false
+      default: 0.0
+      description: 'Annual recurring revenue in USD'
+    
+    # Revenue totals
+    total_revenue_30d_usd:
+      type: 'decimal(15,4)'
+      nullable: false
+      default: 0.0
+      description: 'Total revenue last 30 days'
+    
+    total_revenue_90d_usd:
+      type: 'decimal(15,4)'
+      nullable: false
+      default: 0.0
+      description: 'Total revenue last 90 days'
+    
+    total_revenue_lifetime_usd:
+      type: 'decimal(15,4)'
+      nullable: false
+      default: 0.0
+      description: 'Total lifetime revenue'
+    
+    # Transaction metrics
+    avg_transaction_value_usd:
+      type: 'decimal(15,4)'
+      nullable: false
+      default: 0.0
+      description: 'Average transaction amount'
+    
+    transaction_count_30d:
+      type: 'integer'
+      nullable: false
+      default: 0
+      description: 'Transaction count last 30 days'
+    
+    transaction_count_lifetime:
+      type: 'integer'
+      nullable: false
+      default: 0
+      description: 'Total transaction count'
+    
+    # Subscription health
+    active_subscription_count:
+      type: 'integer'
+      nullable: false
+      default: 0
+      description: 'Number of active subscriptions'
+    
+    primary_subscription_status:
+      type: 'text'
+      nullable: true
+      description: 'Status of primary subscription'
+    
+    subscription_tenure_days:
+      type: 'integer'
+      nullable: false
+      default: 0
+      description: 'Days since oldest subscription created'
+    
+    # Billing details
+    primary_billing_period:
+      type: 'text'
+      nullable: true
+      description: 'Billing period of primary subscription'
+    
+    next_billing_date:
+      type: 'date'
+      nullable: true
+      description: 'Next scheduled billing date'
+    
+    days_until_next_billing:
+      type: 'integer'
+      nullable: true
+      description: 'Days until next billing'
+    
+    next_billing_amount_usd:
+      type: 'decimal(15,4)'
+      nullable: true
+      description: 'Amount of next billing'
+    
+    # Health classification
+    revenue_health_score:
+      type: 'decimal(5,2)'
+      nullable: false
+      default: 0.0
+      description: 'Composite revenue health score (0-100)'
+    
+    revenue_health_classification:
+      type: 'text'
+      nullable: false
+      default: 'critical'
+      description: 'Health classification: healthy, stable, at_risk, critical'
+    
+    # Flags
+    has_active_subscription:
+      type: 'boolean'
+      nullable: false
+      default: false
+      description: 'Has at least one active subscription'
+    
+    has_multiple_subscriptions:
+      type: 'boolean'
+      nullable: false
+      default: false
+      description: 'Has multiple active subscriptions'
+    
+    sufficient_transaction_history:
+      type: 'boolean'
+      nullable: false
+      default: false
+      description: 'Has sufficient data for reliable metrics'
+    
+    # Metadata
+    created_at:
+      type: 'timestamptz'
+      nullable: false
+      default: 'CURRENT_TIMESTAMP'
+      description: 'Record creation timestamp'
+    
+    updated_at:
+      type: 'timestamptz'
+      nullable: false
+      default: 'CURRENT_TIMESTAMP'
+      description: 'Record last update timestamp'
+  
