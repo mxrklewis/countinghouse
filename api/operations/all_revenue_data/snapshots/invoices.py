@@ -332,3 +332,152 @@ def extract_dunning_metrics(
     }
 
 
+# -------------------------------------------------------------------------------------
+# SNAPSHOT 5: INVOICE FULFILLMENT RATE
+# -------------------------------------------------------------------------------------
+
+def calculate_invoice_fulfillment_rate(
+    invoices: List[Dict]
+) -> Dict[str, Any]:
+    """
+    Calculate invoice fulfillment metrics.
+    
+    Fulfillment rate = amount_paid / amount_due (across all invoices)
+    
+    Returns:
+        Dict with:
+        - total_amount_due_usd (float)
+        - total_amount_paid_usd (float)
+        - invoice_fulfillment_rate (float 0-1+)
+        - fully_paid_invoice_count (int)
+        - partially_paid_invoice_count (int)
+        - unpaid_invoice_count (int)
+    """
+    if not invoices:
+        return {
+            'total_amount_due_usd': 0.0,
+            'total_amount_paid_usd': 0.0,
+            'invoice_fulfillment_rate': 0.0,
+            'fully_paid_invoice_count': 0,
+            'partially_paid_invoice_count': 0,
+            'unpaid_invoice_count': 0
+        }
+    
+    total_due = sum(inv['amount_due_usd'] for inv in invoices)
+    total_paid = sum(inv['amount_paid_usd'] for inv in invoices)
+    
+    fulfillment_rate = total_paid / total_due if total_due > 0 else 0.0
+    
+    # Count by payment status
+    fully_paid = sum(1 for inv in invoices if inv['status'] == 'paid')
+    partially_paid = sum(
+        1 for inv in invoices 
+        if inv['amount_paid_usd'] > 0 and inv['amount_remaining_usd'] > 0
+    )
+    unpaid = sum(
+        1 for inv in invoices 
+        if inv['amount_paid_usd'] == 0 and inv['status'] in ['open', 'draft']
+    )
+    
+    return {
+        'total_amount_due_usd': round(total_due, 2),
+        'total_amount_paid_usd': round(total_paid, 2),
+        'invoice_fulfillment_rate': round(fulfillment_rate, 4),
+        'fully_paid_invoice_count': fully_paid,
+        'partially_paid_invoice_count': partially_paid,
+        'unpaid_invoice_count': unpaid
+    }
+
+
+# -------------------------------------------------------------------------------------
+# SNAPSHOT 6: BILLING REASON ANALYSIS
+# -------------------------------------------------------------------------------------
+
+def extract_billing_reason_distribution(
+    invoices: List[Dict]
+) -> Dict[str, Any]:
+    """
+    Analyze invoice billing reasons.
+    
+    Returns:
+        Dict with:
+        - billing_reason_counts (Dict[str, int])
+        - subscription_cycle_invoices (int)
+        - manual_invoices (int)
+        - subscription_create_invoices (int)
+    """
+    if not invoices:
+        return {
+            'billing_reason_counts': {},
+            'subscription_cycle_invoices': 0,
+            'manual_invoices': 0,
+            'subscription_create_invoices': 0
+        }
+    
+    # Count by billing reason
+    reason_counts = {}
+    for invoice in invoices:
+        reason = invoice['billing_reason'] or 'unknown'
+        reason_counts[reason] = reason_counts.get(reason, 0) + 1
+    
+    return {
+        'billing_reason_counts': reason_counts,
+        'subscription_cycle_invoices': reason_counts.get('subscription_cycle', 0),
+        'manual_invoices': reason_counts.get('manual', 0),
+        'subscription_create_invoices': reason_counts.get('subscription_create', 0)
+    }
+
+
+# -------------------------------------------------------------------------------------
+# SNAPSHOT 7: INVOICE AGE ANALYSIS
+# -------------------------------------------------------------------------------------
+
+def calculate_invoice_age_metrics(
+    invoices: List[Dict],
+    calculation_date: date
+) -> Dict[str, Any]:
+    """
+    Calculate invoice age metrics.
+    
+    Returns:
+        Dict with:
+        - avg_invoice_age_days (float)
+        - oldest_invoice_age_days (int or None)
+        - newest_invoice_age_days (int or None)
+        - avg_open_invoice_age_days (float or None)
+    """
+    if not invoices:
+        return {
+            'avg_invoice_age_days': 0.0,
+            'oldest_invoice_age_days': None,
+            'newest_invoice_age_days': None,
+            'avg_open_invoice_age_days': None
+        }
+    
+    # Calculate age for all invoices
+    invoice_ages = [
+        (calculation_date - inv['created_at'].date()).days 
+        for inv in invoices
+    ]
+    
+    avg_age = sum(invoice_ages) / len(invoice_ages)
+    oldest_age = max(invoice_ages)
+    newest_age = min(invoice_ages)
+    
+    # Calculate age for open invoices only
+    open_invoices = [inv for inv in invoices if inv['status'] == 'open']
+    if open_invoices:
+        open_ages = [
+            (calculation_date - inv['created_at'].date()).days 
+            for inv in open_invoices
+        ]
+        avg_open_age = sum(open_ages) / len(open_ages)
+    else:
+        avg_open_age = None
+    
+    return {
+        'avg_invoice_age_days': round(avg_age, 1),
+        'oldest_invoice_age_days': oldest_age,
+        'newest_invoice_age_days': newest_age,
+        'avg_open_invoice_age_days': round(avg_open_age, 1) if avg_open_age else None
+    }
