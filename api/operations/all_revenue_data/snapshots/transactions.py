@@ -257,3 +257,218 @@ def extract_payment_patterns(
     }
 
 
+# -------------------------------------------------------------------------------------
+# SNAPSHOT 4: CARD EXPIRY PARSING
+# -------------------------------------------------------------------------------------
+
+def parse_card_expiry(card_expiry: Optional[str]) -> Optional[date]:
+    """
+    Parse card expiry from MM/YY format to date (last day of month).
+    
+    Args:
+        card_expiry: String in "MM/YY" format
+    
+    Returns:
+        Date object (last day of expiry month) or None
+    
+    Examples:
+        "12/25" → 2025-12-31
+        "03/26" → 2026-03-31
+    """
+    if not card_expiry:
+        return None
+    
+    try:
+        # Parse MM/YY
+        parts = card_expiry.strip().split('/')
+        if len(parts) != 2:
+            return None
+        
+        month = int(parts[0])
+        year = int(parts[1])
+        
+        # Convert 2-digit year to 4-digit
+        if year < 100:
+            year += 2000
+        
+        # Get last day of month
+        if month == 12:
+            last_day = date(year, 12, 31)
+        else:
+            # Last day = first day of next month - 1 day
+            last_day = date(year, month + 1, 1) - timedelta(days=1)
+        
+        return last_day
+    
+    except (ValueError, IndexError):
+        return None
+
+
+def extract_card_expiry_info(
+    transactions: List[Dict],
+    calculation_date: date
+) -> Dict[str, Any]:
+    """
+    Extract card expiry information from transactions.
+    
+    Returns:
+        Dict with:
+        - has_card_on_file (bool)
+        - card_expiry_date (date or None)
+        - days_until_expiry (int or None)
+        - card_expired (bool)
+        - card_expiry_risk_score (float 0-15)
+    """
+    
+    # Get most recent card expiry from succeeded transactions
+    card_transactions = [
+        t for t in transactions 
+        if t['payment_method'] == 'card' and t['card_expiry']
+    ]
+    
+    if not card_transactions:
+        return {
+            'has_card_on_file': False,
+            'card_expiry_date': None,
+            'days_until_expiry': None,
+            'card_expired': False,
+            'card_expiry_risk_score': 0.0
+        }
+    
+    # Use most recent card expiry
+    most_recent = card_transactions[0]  # Sorted DESC by transaction_date
+    card_expiry_str = most_recent['card_expiry']
+    card_expiry_date = parse_card_expiry(card_expiry_str)
+    
+    if not card_expiry_date:
+        return {
+            'has_card_on_file': True,
+            'card_expiry_date': None,
+            'days_until_expiry': None,
+            'card_expired': False,
+            'card_expiry_risk_score': 0.0
+        }
+    
+    # Calculate days until expiry
+    days_until = (card_expiry_date - calculation_date).days
+    card_expired = days_until < 0
+    
+    # Risk scoring
+    if card_expired:
+        risk_score = 15.0  # Max risk
+    elif days_until <= 30:
+        risk_score = 15.0  # Critical (< 30 days)
+    elif days_until <= 60:
+        risk_score = 10.0  # Warning (< 60 days)
+    else:
+        risk_score = 0.0
+    
+    return {
+        'has_card_on_file': True,
+        'card_expiry_date': card_expiry_date,
+        'days_until_expiry': days_until,
+        'card_expired': card_expired,
+        'card_expiry_risk_score': risk_score
+    }
+
+
+# -------------------------------------------------------------------------------------
+# SNAPSHOT 5: PAYMENT METHOD DISTRIBUTION
+# -------------------------------------------------------------------------------------
+
+def extract_payment_method_distribution(
+    transactions: List[Dict]
+) -> Dict[str, Any]:
+    """
+    Analyze payment method usage patterns.
+    
+    Returns:
+        Dict with:
+        - primary_payment_method (str or None)
+        - payment_method_counts (Dict[str, int])
+        - payment_method_diversity (int) - number of unique methods used
+    """
+    if not transactions:
+        return {
+            'primary_payment_method': None,
+            'payment_method_counts': {},
+            'payment_method_diversity': 0
+        }
+    
+    # Count by payment method
+    method_counts = {}
+    for transaction in transactions:
+        method = transaction['payment_method'] or 'unknown'
+        method_counts[method] = method_counts.get(method, 0) + 1
+    
+    # Primary method = most used
+    if method_counts:
+        primary_method = max(method_counts, key=method_counts.get)
+    else:
+        primary_method = None
+    
+    return {
+        'primary_payment_method': primary_method,
+        'payment_method_counts': method_counts,
+        'payment_method_diversity': len(method_counts)
+    }
+
+
+# -------------------------------------------------------------------------------------
+# SNAPSHOT 6: BATCH CUSTOMER RETRIEVAL
+# -------------------------------------------------------------------------------------
+
+def get_customers_to_process(
+    calculation_date: date,
+    config: Dict
+) -> List[str]:
+    """
+    Get list of customer IDs that need processing.
+    
+    Includes:
+    - Customers with active subscriptions
+    - Customers with recent transactions (within retention window)
+    
+    Returns:
+        List of customer IDs (strings)
+    """
+    
+    try:
+        # Get retention window from config
+        retention_days = config.get('data_quality', {}).get('retention_days', 365)
+        retention_cutoff = calculation_date - timedelta(days=retention_days)
+        
+        # Query for customers with activity
+        query = """
+            SELECT DISTINCT customer_id
+            FROM (
+                -- Customers with active subscriptions
+                SELECT customer_id FROM subscriptions
+                WHERE status IN ('active', 'trialing', 'past_due', 'paused')
+                
+                UNION
+                
+                -- Customers with recent transactions
+                SELECT customer_id FROM revenue_transactions
+                WHERE transaction_date::date >= :retention_cutoff
+                
+                UNION
+                
+                -- Customers with open/unpaid invoices
+                SELECT customer_id FROM invoices
+                WHERE status IN ('open', 'draft')
+            ) customers
+        """
+        
+        result = execute_query(query, {
+            "retention_cutoff": retention_cutoff
+        })
+        
+        customer_ids = [str(row[0]) for row in result]
+        
+        logger.info(f"Found {len(customer_ids)} customers to process for {calculation_date}")
+        return customer_ids
+    
+    except Exception as e:
+        logger.error(f"Error getting customers to process: {str(e)}")
+        return []
