@@ -287,3 +287,487 @@ target_table:
       default: 'CURRENT_TIMESTAMP'
       description: 'Record last update timestamp'
   
+  fallback_defaults:
+    customer_id: null
+    calculation_date: null
+    account_id: null
+    current_mrr_usd: 0.0
+    current_arr_usd: 0.0
+    total_revenue_30d_usd: 0.0
+    total_revenue_90d_usd: 0.0
+    total_revenue_lifetime_usd: 0.0
+    avg_transaction_value_usd: 0.0
+    transaction_count_30d: 0
+    transaction_count_lifetime: 0
+    active_subscription_count: 0
+    primary_subscription_status: null
+    subscription_tenure_days: 0
+    primary_billing_period: null
+    next_billing_date: null
+    days_until_next_billing: null
+    next_billing_amount_usd: null
+    revenue_health_score: 0.0
+    revenue_health_classification: 'critical'
+    has_active_subscription: false
+    has_multiple_subscriptions: false
+    sufficient_transaction_history: false
+  
+
+  # ====================================================================================
+  # TABLE 2: CHURN RISK DAILY
+  # ====================================================================================
+  
+    name: 'churn_risk_daily'
+    schema: 'public'
+    required: true
+    require_rows: true
+    description: 'Daily churn risk signals per customer'
+    
+    primary_key:
+      - 'customer_id'
+      - 'calculation_date'
+    
+    indexes:
+      - name: 'idx_crd_customer_id'
+        columns: ['customer_id']
+      
+      - name: 'idx_crd_calc_date'
+        columns: ['calculation_date']
+      
+      - name: 'idx_crd_risk_classification'
+        columns: ['churn_risk_classification', 'calculation_date']
+        where: "churn_risk_classification IN ('high', 'critical')"
+        description: 'High-risk customer queries'
+      
+      - name: 'idx_crd_high_value_at_risk'
+        columns: ['is_high_value_customer', 'churn_risk_score']
+        where: 'is_high_value_customer = true'
+        description: 'High-value at-risk alerts'
+      
+      - name: 'idx_crd_silent_churn'
+        columns: ['is_silent_churn', 'silent_churn_days_remaining']
+        where: 'is_silent_churn = true'
+        description: 'Silent churn detection'
+      
+      - name: 'idx_crd_trial_risk'
+        columns: ['is_in_trial', 'trial_conversion_risk_score']
+        where: 'is_in_trial = true'
+        description: 'Trial conversion risk'
+    
+    columns:
+      # Core identifiers
+      customer_id:
+        type: 'uuid'
+        nullable: false
+        description: 'Primary key - customer identifier'
+      
+      calculation_date:
+        type: 'date'
+        nullable: false
+        description: 'Primary key - date of calculation (UTC)'
+      
+      account_id:
+        type: 'uuid'
+        nullable: true
+        description: 'External account reference'
+      
+      # Composite churn risk
+      churn_risk_score:
+        type: 'decimal(5,2)'
+        nullable: false
+        default: 0.0
+        description: 'Composite churn risk score (0-100, higher = more risk)'
+      
+      churn_risk_classification:
+        type: 'text'
+        nullable: false
+        default: 'low'
+        description: 'Risk classification: low, medium, high, critical'
+      
+      # Payment failure signals
+      payment_failure_risk_score:
+        type: 'decimal(5,2)'
+        nullable: false
+        default: 0.0
+        description: 'Payment failure component (0-30)'
+      
+      consecutive_payment_failures:
+        type: 'integer'
+        nullable: false
+        default: 0
+        description: 'Number of consecutive failed payments'
+      
+      days_since_last_failed_payment:
+        type: 'integer'
+        nullable: true
+        description: 'Days since last failed payment'
+      
+      total_failed_payments_30d:
+        type: 'integer'
+        nullable: false
+        default: 0
+        description: 'Total failed payments in last 30 days'
+      
+      # Card expiry risk
+      card_expiry_risk_score:
+        type: 'decimal(5,2)'
+        nullable: false
+        default: 0.0
+        description: 'Card expiry component (0-15)'
+      
+      days_until_card_expiry:
+        type: 'integer'
+        nullable: true
+        description: 'Days until card expires'
+      
+      card_expired:
+        type: 'boolean'
+        nullable: false
+        default: false
+        description: 'Card has expired'
+      
+      # Subscription signals
+      subscription_past_due:
+        type: 'boolean'
+        nullable: false
+        default: false
+        description: 'Subscription is past due'
+      
+      subscription_paused:
+        type: 'boolean'
+        nullable: false
+        default: false
+        description: 'Subscription is paused'
+      
+      has_cancellation_pending:
+        type: 'boolean'
+        nullable: false
+        default: false
+        description: 'Cancellation scheduled or clicked'
+      
+      days_since_cancel_clicked:
+        type: 'integer'
+        nullable: true
+        description: 'Days since user clicked cancel'
+      
+      days_until_cancellation:
+        type: 'integer'
+        nullable: true
+        description: 'Days until scheduled cancellation'
+      
+      # Silent churn indicators
+      is_silent_churn:
+        type: 'boolean'
+        nullable: false
+        default: false
+        description: 'Canceled but not yet ended'
+      
+      silent_churn_days_remaining:
+        type: 'integer'
+        nullable: true
+        description: 'Days until subscription ends'
+      
+      # Trial conversion risk
+      is_in_trial:
+        type: 'boolean'
+        nullable: false
+        default: false
+        description: 'Currently in trial period'
+      
+      trial_conversion_risk_score:
+        type: 'decimal(5,2)'
+        nullable: true
+        description: 'Trial conversion risk (0-100)'
+      
+      days_until_trial_end:
+        type: 'integer'
+        nullable: true
+        description: 'Days until trial ends'
+      
+      # Invoice/dunning signals
+      overdue_invoice_count:
+        type: 'integer'
+        nullable: false
+        default: 0
+        description: 'Number of overdue invoices'
+      
+      overdue_amount_usd:
+        type: 'decimal(15,4)'
+        nullable: false
+        default: 0.0
+        description: 'Total overdue amount'
+      
+      max_overdue_days:
+        type: 'integer'
+        nullable: true
+        description: 'Oldest overdue invoice age'
+      
+      dunning_attempt_count:
+        type: 'integer'
+        nullable: false
+        default: 0
+        description: 'Total dunning attempts'
+      
+      # High-value customer flag
+      is_high_value_customer:
+        type: 'boolean'
+        nullable: false
+        default: false
+        description: 'Meets high-value criteria'
+      
+      mrr_usd:
+        type: 'decimal(15,4)'
+        nullable: false
+        default: 0.0
+        description: 'Current MRR'
+      
+      lifetime_value_usd:
+        type: 'decimal(15,4)'
+        nullable: false
+        default: 0.0
+        description: 'Total lifetime value'
+      
+      # Engagement signals (placeholders)
+      email_engagement_declining:
+        type: 'boolean'
+        nullable: true
+        description: 'Email engagement declining (future)'
+      
+      days_since_last_login:
+        type: 'integer'
+        nullable: true
+        description: 'Days since last login (future)'
+      
+      # Metadata
+      created_at:
+        type: 'timestamptz'
+        nullable: false
+        default: 'CURRENT_TIMESTAMP'
+      
+      updated_at:
+        type: 'timestamptz'
+        nullable: false
+        default: 'CURRENT_TIMESTAMP'
+    
+    fallback_defaults:
+      customer_id: null
+      calculation_date: null
+      account_id: null
+      churn_risk_score: 0.0
+      churn_risk_classification: 'low'
+      payment_failure_risk_score: 0.0
+      consecutive_payment_failures: 0
+      days_since_last_failed_payment: null
+      total_failed_payments_30d: 0
+      card_expiry_risk_score: 0.0
+      days_until_card_expiry: null
+      card_expired: false
+      subscription_past_due: false
+      subscription_paused: false
+      has_cancellation_pending: false
+      days_since_cancel_clicked: null
+      days_until_cancellation: null
+      is_silent_churn: false
+      silent_churn_days_remaining: null
+      is_in_trial: false
+      trial_conversion_risk_score: null
+      days_until_trial_end: null
+      overdue_invoice_count: 0
+      overdue_amount_usd: 0.0
+      max_overdue_days: null
+      dunning_attempt_count: 0
+      is_high_value_customer: false
+      mrr_usd: 0.0
+      lifetime_value_usd: 0.0
+      email_engagement_declining: null
+      days_since_last_login: null
+  
+
+  
+  # ====================================================================================
+  # TABLE 3: PAYMENT HEALTH DAILY
+  # ====================================================================================
+  payment_health_daily:
+    name: 'payment_health_daily'
+    schema: 'public'
+    required: true
+    require_rows: true
+    description: 'Daily payment health and dunning effectiveness per customer'
+    
+    primary_key:
+      - 'customer_id'
+      - 'calculation_date'
+    
+    indexes:
+      - name: 'idx_phd_customer_id'
+        columns: ['customer_id']
+      
+      - name: 'idx_phd_calc_date'
+        columns: ['calculation_date']
+      
+      - name: 'idx_phd_health_classification'
+        columns: ['payment_health_classification', 'calculation_date']
+      
+      - name: 'idx_phd_poor_health'
+        columns: ['payment_health_score']
+        where: 'payment_health_score < 50'
+        description: 'Poor payment health queries'
+    
+    columns:
+      # Core identifiers
+      customer_id:
+        type: 'uuid'
+        nullable: false
+        description: 'Primary key - customer identifier'
+      
+      calculation_date:
+        type: 'date'
+        nullable: false
+        description: 'Primary key - date of calculation (UTC)'
+      
+      # Payment health score
+      payment_health_score:
+        type: 'decimal(5,2)'
+        nullable: false
+        default: 0.0
+        description: 'Composite payment health (0-100)'
+      
+      payment_health_classification:
+        type: 'text'
+        nullable: false
+        default: 'poor'
+        description: 'Classification: excellent, good, fair, poor'
+      
+      # Success rates
+      payment_success_rate_30d:
+        type: 'decimal(5,4)'
+        nullable: false
+        default: 0.0
+        description: 'Success rate last 30 days (0-1)'
+      
+      payment_success_rate_90d:
+        type: 'decimal(5,4)'
+        nullable: false
+        default: 0.0
+        description: 'Success rate last 90 days (0-1)'
+      
+      payment_success_rate_lifetime:
+        type: 'decimal(5,4)'
+        nullable: false
+        default: 0.0
+        description: 'Lifetime success rate (0-1)'
+      
+      # Payment timing
+      avg_days_to_payment:
+        type: 'decimal(8,2)'
+        nullable: true
+        description: 'Average days from invoice to payment'
+      
+      median_days_to_payment:
+        type: 'decimal(8,2)'
+        nullable: true
+        description: 'Median days to payment'
+      
+      longest_payment_delay_days:
+        type: 'integer'
+        nullable: true
+        description: 'Longest payment delay'
+      
+      # Payment method analysis
+      primary_payment_method:
+        type: 'text'
+        nullable: true
+        description: 'Most used payment method'
+      
+      payment_method_diversity_count:
+        type: 'integer'
+        nullable: false
+        default: 0
+        description: 'Number of unique payment methods used'
+      
+      # Failure analysis
+      total_failures_30d:
+        type: 'integer'
+        nullable: false
+        default: 0
+        description: 'Failed payments in last 30 days'
+      
+      total_failures_lifetime:
+        type: 'integer'
+        nullable: false
+        default: 0
+        description: 'Total failed payments'
+      
+      most_common_failure_code:
+        type: 'text'
+        nullable: true
+        description: 'Most common failure reason'
+      
+      last_failure_date:
+        type: 'date'
+        nullable: true
+        description: 'Date of last failed payment'
+      
+      # Dunning effectiveness
+      dunning_recovery_rate:
+        type: 'decimal(5,4)'
+        nullable: true
+        description: 'Dunning recovery rate (0-1)'
+      
+      avg_dunning_recovery_days:
+        type: 'decimal(8,2)'
+        nullable: true
+        description: 'Average days to recover after failure'
+      
+      total_dunning_attempts:
+        type: 'integer'
+        nullable: false
+        default: 0
+        description: 'Total dunning retry attempts'
+      
+      # Invoice health
+      on_time_payment_rate:
+        type: 'decimal(5,4)'
+        nullable: false
+        default: 0.0
+        description: 'On-time payment rate (0-1)'
+      
+      avg_invoice_age_days:
+        type: 'decimal(8,2)'
+        nullable: false
+        default: 0.0
+        description: 'Average invoice age'
+      
+      # Metadata
+      created_at:
+        type: 'timestamptz'
+        nullable: false
+        default: 'CURRENT_TIMESTAMP'
+      
+      updated_at:
+        type: 'timestamptz'
+        nullable: false
+        default: 'CURRENT_TIMESTAMP'
+    
+    fallback_defaults:
+      customer_id: null
+      calculation_date: null
+      payment_health_score: 0.0
+      payment_health_classification: 'poor'
+      payment_success_rate_30d: 0.0
+      payment_success_rate_90d: 0.0
+      payment_success_rate_lifetime: 0.0
+      avg_days_to_payment: null
+      median_days_to_payment: null
+      longest_payment_delay_days: null
+      primary_payment_method: null
+      payment_method_diversity_count: 0
+      total_failures_30d: 0
+      total_failures_lifetime: 0
+      most_common_failure_code: null
+      last_failure_date: null
+      dunning_recovery_rate: null
+      avg_dunning_recovery_days: null
+      total_dunning_attempts: 0
+      on_time_payment_rate: 0.0
+      avg_invoice_age_days: 0.0
