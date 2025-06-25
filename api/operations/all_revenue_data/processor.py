@@ -378,3 +378,83 @@ def process_all_revenue_data_per_customer(
 #  BATCH PROCESSING
 # -------------------------------------------------------------------------------------
 
+@task
+
+def process_all_revenue_data(
+    config: Dict,
+    calculation_date: Optional[date] = None,
+    customer_ids: Optional[List[str]] = None
+) -> Dict[str, Any]:
+    
+    """
+    Calculate revenue health for multiple customers in parallel.
+    
+    Returns:
+        Dict with:
+        - success_count (int)
+        - failure_count (int)
+        - results (list of dicts)
+        - errors (list)
+    """
+    
+    if calculation_date is None:
+        calculation_date = date.today()
+    
+    logger.info(f"🚀 Starting revenue health batch for {calculation_date}")
+    
+
+    # get customers to process
+    if customer_ids is None:
+        customer_ids = get_customers_to_process(calculation_date, config)
+    
+    logger.info(f"   📋 Processing {len(customer_ids)} customers")
+    
+    
+    print(f"DEBUG: Type={type(config)} Value={config}")
+    # batch settings
+    batch_size = config.get('batch_processing', {}).get('batch_size', 100)
+    
+    results = []
+    errors = []
+    
+
+    # process in batches
+    for i in range(0, len(customer_ids), batch_size):
+        batch = customer_ids[i:i + batch_size]
+        batch_num = (i // batch_size) + 1
+        total_batches = (len(customer_ids) + batch_size - 1) // batch_size
+        
+        logger.info(f"   🔄 Processing batch {batch_num}/{total_batches}")
+        
+
+        # submit tasks
+        futures = []
+
+        for customer_id in batch:
+            future = process_all_revenue_data_per_customer.submit(customer_id, calculation_date, config)
+            futures.append((customer_id, future))
+        
+
+        # collect results
+        for customer_id, future in futures:
+            try:
+                result = future.result()
+                results.append(result)
+
+            except Exception as e:
+                logger.error(f"   ❌ Failed: {customer_id} - {str(e)}")
+                errors.append((customer_id, str(e)))
+    
+
+    # summary
+    success_count = len(results)
+    failure_count = len(errors)
+    
+    logger.info(f"")
+    logger.info(f"📊 BATCH SUMMARY")
+    logger.info(f"   ✅ Successful: {success_count}")
+    logger.info(f"   ❌ Failed: {failure_count}")
+    logger.info(f"   📈 Success Rate: {success_count / len(customer_ids) * 100:.1f}%")
+    
+
+    return results
