@@ -328,3 +328,84 @@ def calculate_trial_conversion_risk(
 # CHURN METRIC 7: COMPOSITE CHURN RISK SCORE
 # -------------------------------------------------------------------------------------
 
+def calculate_composite_churn_risk(
+    payment_failure_risk: Dict,
+    card_expiry_risk: Dict,
+    cancellation_pending_risk: Dict,
+    subscription_status_risk: Dict,
+    config: Dict
+) -> Dict[str, Any]:
+    """
+    Calculate final composite churn risk score (0-100).
+    
+    Weighted components:
+    - Payment failures: 30%
+    - Card expiry: 15%
+    - Cancellation pending: 40%
+    - Subscription status: 10%
+    - Engagement decline: 5% (placeholder)
+    
+    Returns:
+        Dict with:
+        - churn_risk_score (float 0-100)
+        - churn_risk_classification (str) - low, medium, high, critical
+    """
+    weights = config['churn_risk_scoring']['weights']
+    
+    # Sum weighted components
+    churn_risk_score = (
+        payment_failure_risk['payment_failure_risk_score'] +
+        card_expiry_risk['card_expiry_risk_score'] +
+        cancellation_pending_risk['cancellation_pending_risk_score'] +
+        subscription_status_risk['subscription_status_risk_score']
+        # TODO: Add engagement_decline when available
+    )
+    
+    # Clamp to 0-100
+    churn_risk_score = max(0.0, min(100.0, churn_risk_score))
+    
+    # Classify risk level
+    classification_cfg = config['churn_risk_scoring']['classification']
+    
+    if churn_risk_score >= classification_cfg['critical']:
+        classification = 'critical'
+    elif churn_risk_score >= classification_cfg['high']:
+        classification = 'high'
+    elif churn_risk_score >= classification_cfg['medium']:
+        classification = 'medium'
+    else:
+        classification = 'low'
+    
+    return {
+        'churn_risk_score': round(churn_risk_score, 2),
+        'churn_risk_classification': classification
+    }
+
+
+# -------------------------------------------------------------------------------------
+# CHURN METRIC 8: INVOICE/DUNNING SIGNALS
+# -------------------------------------------------------------------------------------
+
+def calculate_invoice_dunning_risk(
+    invoice_metrics: Dict,
+    dunning_metrics: Dict,
+    config: Dict
+) -> Dict[str, Any]:
+    """
+    Calculate churn risk from invoice and dunning signals.
+    
+    Returns:
+        Dict with:
+        - overdue_invoice_count (int)
+        - overdue_amount_usd (float)
+        - max_overdue_days (int or None)
+        - dunning_attempt_count (int)
+        - dunning_recovery_rate (float or None)
+    """
+    return {
+        'overdue_invoice_count': invoice_metrics['overdue_invoices_count'],
+        'overdue_amount_usd': invoice_metrics['overdue_amount_usd'],
+        'max_overdue_days': invoice_metrics['max_overdue_days'],
+        'dunning_attempt_count': dunning_metrics['total_dunning_attempts'],
+        'dunning_recovery_rate': dunning_metrics['dunning_recovery_rate']
+    }
