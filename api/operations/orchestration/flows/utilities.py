@@ -247,3 +247,199 @@ def build_master_summary(
 # DATE RANGE HELPERS
 # ==============================================================================
 
+def get_date_range_list(start_date: date, end_date: date) -> List[date]:
+    """
+    Generate list of dates in range (inclusive).
+    
+    Args:
+        start_date: Start date
+        end_date: End date
+        
+    Returns:
+        List of dates from start to end (inclusive)
+    """
+
+    dates = []
+
+    current = start_date
+
+    while current <= end_date:
+        dates.append(current)
+        current += timedelta(days=1)
+
+    return dates
+
+
+
+
+def validate_date_range(start_date: date, end_date: date) -> bool:
+    """
+    Validate that date range is logical.
+    
+    Args:
+        start_date: Start date
+        end_date: End date
+        
+    Returns:
+        True if valid, False otherwise
+        
+    Raises:
+        ValueError: If date range is invalid
+    """
+
+    if start_date > end_date:
+        raise ValueError(f"Start date {start_date} is after end date {end_date}")
+    
+
+    # warn if range is very large
+    days = (end_date - start_date).days + 1
+
+    if days > 365:
+        logger.warning(f"⚠️ Large date range: {days} days. Consider batching.")
+    
+    return True
+
+
+
+
+
+
+# ==============================================================================
+#  DATA QUALITY CHECKS
+# ==============================================================================
+
+def run_quality_checks(
+    metrics: dict,
+    quality_checks_config: list,
+    config: dict
+) -> List[str]:
+    
+    """
+    Run data quality checks on metrics.
+    
+    Supported check types:
+    - threshold: Min/max value checks
+    - range: Value must be within range
+    - null_check: Value should not be null/zero
+    - comparison: Compare two metrics
+    - percentage: Metric as percentage of another
+    
+    Args:
+        metrics: Sector metrics to validate
+        quality_checks_config: List of check definitions
+        config: Full config dict
+        
+    Returns:
+        List of quality issues (empty if all pass)
+
+    """
+
+    logger.info("🔍 Running quality checks...")
+    
+    issues = []
+    
+    for check in quality_checks_config:
+        check_name = check.get('name', 'unknown')
+        check_type = check.get('type')
+        severity = check.get('severity', 'warning')
+        
+        try:
+            issue = None
+            
+            # threshold check
+            if check_type == 'threshold':
+                metric_name = check.get('metric')
+                metric_value = metrics.get(metric_name)
+                
+                if metric_value is None:
+                    issue = f"[{severity.upper()}] {check_name}: Metric '{metric_name}' not found"
+                else:
+                    min_val = check.get('min')
+                    max_val = check.get('max')
+                    
+                    if min_val is not None and metric_value < min_val:
+                        issue = f"[{severity.upper()}] {check_name}: {metric_name}={metric_value} below min {min_val}"
+                    elif max_val is not None and metric_value > max_val:
+                        issue = f"[{severity.upper()}] {check_name}: {metric_name}={metric_value} above max {max_val}"
+            
+
+            # range check
+            elif check_type == 'range':
+                metric_name = check.get('metric')
+                metric_value = metrics.get(metric_name)
+                min_val = check.get('min')
+                max_val = check.get('max')
+                
+                if metric_value is None:
+                    issue = f"[{severity.upper()}] {check_name}: Metric '{metric_name}' not found"
+                elif min_val is not None and metric_value < min_val:
+                    issue = f"[{severity.upper()}] {check_name}: {metric_name}={metric_value} out of range [{min_val}, {max_val}]"
+                elif max_val is not None and metric_value > max_val:
+                    issue = f"[{severity.upper()}] {check_name}: {metric_name}={metric_value} out of range [{min_val}, {max_val}]"
+            
+
+            # null check
+            elif check_type == 'null_check':
+                metric_name = check.get('metric')
+                metric_value = metrics.get(metric_name)
+                
+                if metric_value is None or metric_value == 0:
+                    issue = f"[{severity.upper()}] {check_name}: {metric_name} is null or zero"
+            
+
+            # comparison check
+            elif check_type == 'comparison':
+                metric1 = check.get('metric1')
+                metric2 = check.get('metric2')
+                operator = check.get('operator')
+                
+                val1 = metrics.get(metric1)
+                val2 = metrics.get(metric2)
+                
+                if val1 is None or val2 is None:
+                    issue = f"[{severity.upper()}] {check_name}: Metrics not found"
+                else:
+                    if operator == 'gt' and not (val1 > val2):
+                        issue = f"[{severity.upper()}] {check_name}: {metric1}={val1} not > {metric2}={val2}"
+                    elif operator == 'lt' and not (val1 < val2):
+                        issue = f"[{severity.upper()}] {check_name}: {metric1}={val1} not < {metric2}={val2}"
+            
+            
+            # percentage check
+            elif check_type == 'percentage':
+                numerator = check.get('numerator')
+                denominator = check.get('denominator')
+                max_pct = check.get('max_percentage')
+                min_pct = check.get('min_percentage')
+                
+                num_val = metrics.get(numerator, 0)
+                denom_val = metrics.get(denominator, 0)
+                
+                if denom_val == 0:
+                    issue = f"[{severity.upper()}] {check_name}: Denominator is zero"
+                else:
+                    pct = (num_val / denom_val) * 100
+                    
+                    if max_pct and pct > max_pct:
+                        issue = f"[{severity.upper()}] {check_name}: {pct:.1f}% exceeds max {max_pct}%"
+                    elif min_pct and pct < min_pct:
+                        issue = f"[{severity.upper()}] {check_name}: {pct:.1f}% below min {min_pct}%"
+            
+            if issue:
+                issues.append(issue)
+                logger.warning(f"   ⚠️ {issue}")
+        
+
+        except Exception as e:
+            error = f"[ERROR] {check_name}: {str(e)}"
+            issues.append(error)
+            logger.error(f"   ❌ {error}")
+    
+
+    if not issues:
+        logger.info("   ✅ All checks passed")
+    else:
+        logger.warning(f"   ⚠️ {len(issues)} issues found")
+    
+    
+    return issues

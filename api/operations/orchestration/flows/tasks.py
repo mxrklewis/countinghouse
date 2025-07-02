@@ -238,3 +238,172 @@ def setup_schema(config: Dict) -> Dict[str, Any]:
 # TASK 4: Process Sector Data (Wrapper for sector-specific logic)
 # ==============================================================================
 
+@task(
+    name="process_sector_data",
+    description="Process sector-specific data",
+    retries=3,
+    retry_delay_seconds=[10, 30, 60]
+)
+
+def process_sector_data(
+    calculation_date: date,
+    config: Dict,
+    processor_fn: Callable
+) -> List[Dict]:
+    
+    """
+    Generic task that calls sector-specific processing function.
+    
+    Args:
+        calculation_date: Date to process
+        config: Configuration dict
+        processor_fn: Sector-specific processor function
+        
+    Returns:
+        List of records to upsert
+    """
+
+    logger.info(f"⚙️ Processing data for {calculation_date}...")
+
+    # Call sector-specific processor - NOTE : CONFIG IS ALWAYS BEFORE CALC_DATE
+    records = processor_fn(config, calculation_date)
+    
+    logger.info(f"✅ Generated {len(records)} records")
+    return records
+    
+
+
+
+
+
+
+# ==============================================================================
+# TASK 5: Store Data 
+# ==============================================================================
+
+@task(
+    name="store_data",
+    description="Batch upsert records to database",
+    retries=3,
+    retry_delay_seconds=[10, 30, 60]
+)
+
+def store_data(
+    records: List[Dict],
+    upsert_fn: Callable,
+    entity_name: str
+) -> Dict[str, int]:
+   
+
+    logger.info(f"💾 Storing {len(records)} records for {entity_name}...")
+     
+    results = batch_upsert(records, upsert_fn, entity_name)
+
+
+    if results["error_count"] > 0:
+        logger.warning(
+            f"⚠️ {results['error_count']} records failed out of {results['total_records']}"
+        )
+
+    else:
+        logger.info("✅ Entire batch processed successfully.")
+
+    
+    return results
+
+
+
+
+
+
+# ==============================================================================
+# TASK 6: Apply Retention Policy
+# ==============================================================================
+
+@task(
+    name="retention_policy",
+    description="Clean up old data based on retention policy",
+    retries=2,
+    retry_delay_seconds=10
+)
+
+def retention_policy(
+    config: Dict
+) -> Dict[str, Any]:
+ 
+
+    logger.info("🗑️  Applying retention policy...")
+    
+    results = apply_retention_policy(config)
+
+    return results
+
+
+
+
+
+
+
+# ==============================================================================
+# TASK 7: Generate Comprehensive Summary
+# ==============================================================================
+
+@task(
+    name="generate_summary",
+    description="Generate comprehensive flow execution summary",
+    retries=1,
+    retry_delay_seconds=5
+)
+
+def generate_summary(
+    sector_name: str,
+    calculation_date: date,
+    validation_results: Dict,
+    schema_results: Dict,
+    storage_stats: Dict,
+    start_time: datetime,
+    config: Dict,
+    retention_stats: Dict = None,
+    metric_extractor_fn: Optional[Callable] = None
+
+) -> Dict[str, Any]:
+    
+    
+    logger.info("📊 Generating summary...")
+    
+    execution_time_seconds = (datetime.now() - start_time).total_seconds()
+    
+
+    # extract sector metrics
+    sector_metrics = {}
+    errors = []
+    
+    if metric_extractor_fn:
+        try:
+            sector_metrics = metric_extractor_fn(calculation_date, config)
+            logger.info("✅ Metrics extracted")
+        
+        except Exception as e:
+            error_msg = f"Error extracting metrics: {str(e)}"
+            logger.error(f"⚠️ {error_msg}")
+            errors.append(error_msg)
+            sector_metrics = {'error': str(e)}
+    
+
+    # PURE PASS THROUGH - build using utilities 
+    summary = build_sector_summary(
+        sector_name=sector_name,
+        calculation_date=calculation_date,
+        execution_time_seconds=execution_time_seconds,
+        validation_results=validation_results,
+        schema_results=schema_results,
+        storage_stats=storage_stats,
+        sector_metrics=sector_metrics,
+        retention_stats=retention_stats,
+        errors=errors if errors else None
+    )
+    
+    summary['timestamp'] = datetime.now()
+    
+    logger.info("✅ Summary generated")
+    return summary
