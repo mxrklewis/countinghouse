@@ -324,3 +324,240 @@ def _calculate_forecast_confidence(
 # =====================================================================================
 
 
+def predict_expansion_probability(
+    account: AccountContext,
+    config: Dict[str, Any]
+) -> Dict[str, Any]:
+    """
+    predict probability of successful expansion/upsell.
+    
+    uses:
+        - engagement score (highly engaged = ready for upsell)
+        - activity momentum (increasing activity = good timing)
+        - current spend ratio (low spend relative to engagement = opportunity)
+        - account tenure (established accounts expand more)
+    
+    args:
+        account: enriched account context
+        config: full configuration dictionary
+    
+    returns:
+        dictionary with expansion probability and potential value
+    """
+    
+    try:
+        expansion_config = config['predictive_engine']['expansion_prediction']
+        weights = expansion_config['weights']
+        
+        # component 1: engagement score
+        # high engagement = more likely to expand
+        engagement_component = (account.engagement_score / 100) * weights['engagement_score']
+        
+        # component 2: activity momentum
+        # increasing activity = good timing for expansion
+        if account.engagement_trend == 'increasing':
+            momentum_score = 0.9
+        elif account.velocity_gain_pct >= 30:
+            momentum_score = 0.8
+        else:
+            momentum_score = 0.3
+        
+        momentum_component = momentum_score * weights['activity_momentum']
+        
+        # component 3: current spend ratio
+        # engaged but low-spending = expansion opportunity
+        if account.engagement_score >= 60 and account.transaction_value_30d > 0:
+            # they're engaged, assume they could spend more
+            spend_ratio_score = 0.8
+        elif account.engagement_score >= 40:
+            spend_ratio_score = 0.5
+        else:
+            spend_ratio_score = 0.2
+        
+        spend_component = spend_ratio_score * weights['current_spend_ratio']
+        
+        # component 4: account tenure
+        # established accounts are more likely to expand
+        if account.days_since_first_transaction >= 365:
+            tenure_score = 0.9
+        elif account.days_since_first_transaction >= 180:
+            tenure_score = 0.7
+        elif account.days_since_first_transaction >= 90:
+            tenure_score = 0.5
+        else:
+            tenure_score = 0.3  # new accounts less likely
+        
+        tenure_component = tenure_score * weights['account_tenure']
+        
+        # base probability
+        expansion_probability = (
+            engagement_component +
+            momentum_component +
+            spend_component +
+            tenure_component
+        )
+        
+        # clamp to realistic range
+        expansion_probability = max(0.05, min(0.95, expansion_probability))
+        
+        # calculate expansion potential (50% revenue increase as baseline)
+        if account.transaction_value_30d > 0:
+            expansion_potential = account.transaction_value_30d * Decimal('12.0') * Decimal('0.5')
+        else:
+            expansion_potential = Decimal('0.0')
+        
+        logger.debug(
+            f"expansion prediction for {account.account_id}: {expansion_probability:.2f}"
+        )
+        
+        return {
+            'expansion_probability': round(expansion_probability, 3),
+            'expansion_potential_usd': expansion_potential,
+            'expansion_timing': 'good' if momentum_score >= 0.7 else 'fair'
+        }
+    
+    except Exception as e:
+        logger.error(f"expansion prediction failed for account {account.account_id}: {e}")
+        return {
+            'expansion_probability': 0.0,
+            'expansion_potential_usd': Decimal('0.0'),
+            'expansion_timing': 'unknown'
+        }
+
+
+
+
+# =====================================================================================
+#  PREDICTION ASSEMBLY
+# =====================================================================================
+
+
+def generate_predictions_for_account(
+    account: AccountContext,
+    config: Dict[str, Any]
+) -> Prediction:
+    """
+    generate comprehensive predictions for a single account.
+    
+    combines churn, revenue, and expansion predictions into single object.
+    
+    args:
+        account: enriched account context
+        config: full configuration dictionary
+    
+    returns:
+        prediction object with all forecasts
+    """
+    
+    try:
+        # enrich account
+        account = enrich_account_context(account, config)
+        
+        # churn prediction
+        churn_prob = predict_churn_probability(account, config)
+        churn_thresholds = config['predictive_engine']['churn_prediction']['thresholds']
+        
+        if churn_prob >= churn_thresholds['high_risk']:
+            churn_risk_level = 'high'
+        elif churn_prob >= churn_thresholds['medium_risk']:
+            churn_risk_level = 'medium'
+        else:
+            churn_risk_level = 'low'
+        
+        # revenue forecast
+        revenue_30d = forecast_revenue(account, config, forecast_days=30)
+        revenue_90d = forecast_revenue(account, config, forecast_days=90)
+        
+        # expansion prediction
+        expansion = predict_expansion_probability(account, config)
+        
+        prediction = Prediction(
+            account_id=account.account_id,
+            account_name=account.account_name or account.account_id,
+            churn_probability=churn_prob,
+            churn_risk_level=churn_risk_level,
+            revenue_forecast_30d=revenue_30d['forecast_value'],
+            revenue_forecast_90d=revenue_90d['forecast_value'],
+            forecast_confidence=revenue_30d['confidence'],
+            expansion_probability=expansion['expansion_probability'],
+            expansion_potential_usd=expansion['expansion_potential_usd'],
+            prediction_method='rule_based'
+        )
+        
+        logger.debug(f"predictions generated for account {account.account_id}")
+        return prediction
+    
+    except Exception as e:
+        logger.error(f"prediction generation failed for account {account.account_id}: {e}")
+        
+        # return safe defaults
+        return Prediction(
+            account_id=account.account_id,
+            account_name=account.account_name or account.account_id,
+            churn_probability=0.5,
+            churn_risk_level='medium',
+            revenue_forecast_30d=Decimal('0.0'),
+            revenue_forecast_90d=Decimal('0.0'),
+            forecast_confidence=0.0,
+            expansion_probability=0.0,
+            expansion_potential_usd=Decimal('0.0'),
+            prediction_method='fallback'
+        )
+
+
+
+
+# =====================================================================================
+#  ML MODEL UTILITIES
+# =====================================================================================
+
+
+def _should_use_ml_model(
+    prediction_config: Dict[str, Any],
+    full_config: Dict[str, Any]
+) -> bool:
+    """determine if ml model should be used."""
+    ml_config = full_config['predictive_engine']['ml_model']
+    return ml_config.get('enabled', False) and ml_config.get('model_path') is not None
+
+
+
+
+def extract_features_for_ml(account: AccountContext) -> Dict[str, float]:
+    """
+    extract normalized features for ml model.
+    
+    when ml model is implemented, use these features for prediction.
+    all features normalized to 0-1 range.
+    """
+    
+    return {
+        # normalized scores
+        'health_norm': account.account_health_score / 100,
+        'engagement_norm': account.engagement_score / 100,
+        'composite_norm': account.composite_score / 100,
+        
+        # activity features
+        'activities_7d_norm': min(account.activities_last_7d / 50, 1.0),
+        'activities_30d_norm': min(account.activities_last_30d / 200, 1.0),
+        'activity_recency_norm': 1.0 - min(account.days_since_last_activity / 90, 1.0),
+        
+        # transaction features
+        'transaction_count_norm': min(account.transaction_count_30d / 20, 1.0),
+        'transaction_value_norm': min(float(account.transaction_value_30d) / 10000, 1.0),
+        'payment_success_norm': account.payment_success_rate,
+        'transaction_recency_norm': 1.0 - min(account.days_since_last_transaction / 90, 1.0),
+        
+        # trend features (one-hot encoded)
+        'trend_increasing': 1.0 if account.engagement_trend == 'increasing' else 0.0,
+        'trend_decreasing': 1.0 if account.engagement_trend == 'decreasing' else 0.0,
+        'trend_flat': 1.0 if account.engagement_trend == 'flat' else 0.0,
+        
+        # risk flags (binary)
+        'is_ghost': 1.0 if account.is_ghost_risk else 0.0,
+        'is_health_risk': 1.0 if account.is_health_risk else 0.0,
+        
+        # derived features
+        'velocity_drop_norm': min(account.velocity_drop_pct / 100, 1.0),
+        'velocity_gain_norm': min(account.velocity_gain_pct / 100, 1.0),
+    }
