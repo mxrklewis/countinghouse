@@ -1,0 +1,212 @@
+# =====================================================================================
+#  ACCOUNT INTELLIGENCE CONFIGURATION
+# =====================================================================================
+#  purpose: comprehensive configuration for account intelligence engine
+#
+#  philosophy:
+#    - all business logic externalized (no hardcoded thresholds)
+#    - natural language templates for human-readable insights
+#    - actionable recommendations with quantified impact
+#    - intelligent rule-based predictions with ml-ready infrastructure
+# =====================================================================================
+
+# =====================================================================================
+#  INSIGHT ENGINE CONFIGURATION
+# =====================================================================================
+
+insight_engine:
+  # insight templates with natural language
+  templates:
+    
+    # === CRITICAL INSIGHTS ===
+    
+    # critical: account dying
+    account_dying:
+      template: "{account_name} is DYING: {days_inactive} days with no activity, health at {health_score}%, transactions dropped to zero. Annual revenue at risk: ${annual_revenue_at_risk:,.0f}."
+      severity: 'critical'
+      category: 'churn_risk'
+      triggers:
+        - 'days_since_last_activity >= 30'
+        - 'health_score < 30'
+        - 'transaction_count_30d == 0'
+      consultant_insight: "Account has gone completely dark after being active. Likely churned or experiencing severe issues. Needs immediate executive intervention or should be marked as lost."
+      impact_type: 'revenue_loss'
+    
+    # critical: payment crisis
+    payment_crisis:
+      template: "{account_name} PAYMENT CRISIS: {failed_rate_pct:.0f}% payment failure rate with ${transaction_value_30d:,.0f} in recent transactions. ${annual_revenue_at_risk:,.0f} annual revenue at immediate risk."
+      severity: 'critical'
+      category: 'payment_risk'
+      triggers:
+        - 'payment_failed_rate >= 0.3'
+        - 'transaction_count_30d >= 1'
+      consultant_insight: "High payment failure rate indicates serious financial issues, expired cards, or payment method problems. This account will churn unless payment issues are resolved immediately."
+      impact_type: 'revenue_loss'
+    
+    # critical: high-value ghost
+    high_value_ghost:
+      template: "{account_name} (${avg_transaction_size:,.0f} avg transaction) has gone DARK: no activity for {days_inactive} days. This was a ${annual_revenue_at_risk:,.0f}/year account."
+      severity: 'critical'
+      category: 'churn_risk'
+      triggers:
+        - 'days_since_last_activity >= 45'
+        - 'transaction_value_90d > 5000'
+      consultant_insight: "High-value account has completely disengaged. Either they've churned silently, switched to competitor, or key stakeholder left. Requires immediate executive outreach."
+      impact_type: 'revenue_loss'
+    
+    # === HIGH SEVERITY INSIGHTS ===
+    
+    # high: passive customer churn warning
+    passive_customer_risk:
+      template: "{account_name} is PASSIVE: spending ${transaction_value_30d:,.0f}/month but low engagement ({activities_last_30d} activities in 30 days). Classic churn warning sign."
+      severity: 'high'
+      category: 'churn_risk'
+      triggers:
+        - 'account_status == "healthy_disengaged"'
+        - 'transaction_value_30d > 1000'
+      consultant_insight: "Account is spending but not engaging. This is a leading indicator of churn - they're using the product but not bought in. They'll leave when a competitor reaches out."
+      impact_type: 'revenue_loss'
+    
+    # high: velocity collapse
+    velocity_collapse:
+      template: "{account_name} VELOCITY COLLAPSE: activities dropped {velocity_drop_pct:.0f}% (from {activities_30d_avg:.0f}/week to {activities_7d} in last 7 days). Health declining: {health_score:.0f}%."
+      severity: 'high'
+      category: 'engagement_decline'
+      triggers:
+        - 'velocity_drop_pct >= 60'
+        - 'activities_last_7d < 10'
+      consultant_insight: "Sudden activity drop indicates champion change, internal budget scrutiny, or competitive evaluation. Account is in danger zone."
+      impact_type: 'revenue_loss'
+    
+    # high: revenue decline
+    revenue_declining:
+      template: "{account_name} REVENUE DECLINING: transactions down {transaction_drop_pct:.0f}% (${transaction_value_30d:,.0f} vs ${transaction_value_90d_avg:,.0f} avg). Annual impact: -${annual_revenue_impact:,.0f}."
+      severity: 'high'
+      category: 'revenue_decline'
+      triggers:
+        - 'transaction_trend == "decreasing"'
+        - 'transaction_drop_pct >= 30'
+      consultant_insight: "Revenue decline indicates reduced usage, budget cuts, or partial churn (moving some workloads away). Needs immediate account review and expansion/retention plan."
+      impact_type: 'revenue_loss'
+    
+    # high: at-risk account (generic catch-all for critical status)
+    at_risk_account:
+      template: "{account_name} is AT RISK: {health_score:.0f}% health, {engagement_score:.0f}% engagement. Multiple warning signs detected."
+      severity: 'high'
+      category: 'churn_risk'
+      triggers:
+        - 'account_status == "critical"'
+      consultant_insight: "Account showing multiple risk factors. Requires immediate attention to prevent churn."
+      impact_type: 'revenue_loss'
+    
+    # === MEDIUM SEVERITY INSIGHTS ===
+    
+    # medium: upsell opportunity
+    upsell_opportunity:
+      template: "{account_name} UPSELL OPPORTUNITY: high engagement ({activities_last_30d} activities/month, {engagement_score:.0f}% score) but low transaction volume (${transaction_value_30d:,.0f}/month). Potential ${upsell_potential:,.0f}/year expansion."
+      severity: 'medium'
+      category: 'expansion'
+      triggers:
+        - 'account_status == "engaged_at_risk"'
+      consultant_insight: "Account is highly engaged but not spending proportionally. Strong signal for upsell - they're active users who need more capacity or features."
+      impact_type: 'revenue_expansion'
+    
+    # medium: engagement momentum
+    engagement_momentum:
+      template: "{account_name} GAINING MOMENTUM: activities up {velocity_gain_pct:.0f}% in last 7 days ({activities_last_7d} activities), engagement {engagement_score:.0f}%. Time to strike for expansion."
+      severity: 'medium'
+      category: 'expansion'
+      triggers:
+        - 'engagement_trend == "increasing"'
+        - 'velocity_gain_pct >= 40'
+        - 'engagement_score >= 40'
+      consultant_insight: "Account is heating up. Increased activity suggests new project, new team members, or expanded use case. Perfect timing for expansion conversation."
+      impact_type: 'revenue_expansion'
+    
+    # medium: payment recovery needed
+    payment_recovery_needed:
+      template: "{account_name} needs PAYMENT RECOVERY: {pending_rate_pct:.0f}% pending + {failed_rate_pct:.0f}% failed payments. ${transaction_value_30d:,.0f}/month at risk if not resolved."
+      severity: 'medium'
+      category: 'payment_risk'
+      triggers:
+        - 'payment_failed_rate + payment_pending_rate >= 0.3'
+        - 'payment_failed_rate < 0.3'
+        - 'transaction_count_30d >= 1'
+      consultant_insight: "Payment issues building up but not catastrophic yet. Proactive outreach to update payment methods can prevent escalation to critical."
+      impact_type: 'revenue_retention'
+    
+    # medium: needs attention (generic for at_risk status)
+    needs_attention:
+      template: "{account_name} NEEDS ATTENTION: {engagement_score:.0f}% engagement, {health_score:.0f}% health, currently {account_status}. Moderate risk level."
+      severity: 'medium'
+      category: 'monitoring'
+      triggers:
+        - 'account_status == "at_risk"'
+      consultant_insight: "Account showing moderate risk signals. Proactive outreach recommended to prevent further decline."
+      impact_type: 'revenue_retention'
+    
+    # === LOW SEVERITY INSIGHTS (ALWAYS GENERATE FOR HEALTHY ACCOUNTS) ===
+    
+    # low: steady performer (healthy engaged)
+    steady_performer:
+      template: "{account_name} is a STEADY PERFORMER: consistent ${transaction_value_30d:,.0f}/month revenue, {engagement_score:.0f}% engagement, {health_score:.0f}% health. Low-touch success."
+      severity: 'low'
+      category: 'healthy'
+      triggers:
+        - 'account_status == "healthy_engaged"'
+      consultant_insight: "Account is healthy and stable. Focus on retention through excellent service and periodic expansion check-ins."
+      impact_type: 'revenue_retention'
+    
+    # low: passive but healthy (healthy disengaged but not spending enough to trigger warning)
+    passive_healthy:
+      template: "{account_name} is PASSIVE but HEALTHY: ${transaction_value_30d:,.0f}/month revenue with minimal engagement ({activities_last_30d} activities). Self-service success but monitor for churn."
+      severity: 'low'
+      category: 'healthy'
+      triggers:
+        - 'account_status == "healthy_disengaged"'
+        - 'transaction_value_30d <= 1000'
+      consultant_insight: "Low-touch account that's working well. Monitor for sudden changes but don't over-engage."
+      impact_type: 'revenue_retention'
+    
+    # low: cleanup candidate (ghost accounts)
+    cleanup_candidate:
+      template: "{account_name} is a GHOST: {days_inactive} days inactive, zero transactions for {days_since_last_transaction} days. Cleanup candidate."
+      severity: 'low'
+      category: 'cleanup'
+      triggers:
+        - 'account_status == "ghost"'
+      consultant_insight: "Account is completely dormant with no revenue. Archive or remove from active account list to focus resources on viable accounts."
+      impact_type: 'operational_efficiency'
+    
+    # === FALLBACK INSIGHT (ALWAYS MATCHES) ===
+    
+    # catch-all for any account that didn't match above
+    general_status:
+      template: "{account_name}: {engagement_score:.0f}% engagement, {health_score:.0f}% health, {composite_score:.0f}% composite. Status: {account_status}. {activities_last_30d} activities and ${transaction_value_30d:,.0f} in transactions over last 30 days."
+      severity: 'low'
+      category: 'status_update'
+      triggers:
+        - 'composite_score >= 0'  # always true - fallback catch-all
+      consultant_insight: "General account status update. Continue monitoring metrics and trends."
+      impact_type: 'monitoring'
+
+  # severity levels
+  severity_levels:
+    critical:
+      priority: 1
+      response_hours: 4
+    high:
+      priority: 2
+      response_hours: 24
+    medium:
+      priority: 3
+      response_hours: 72
+    low:
+      priority: 4
+      response_hours: 168  # 1 week
+
+
+# =====================================================================================
+#  RECOMMENDATION ENGINE CONFIGURATION
+# =====================================================================================
+
