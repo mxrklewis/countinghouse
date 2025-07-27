@@ -277,3 +277,92 @@ def _detect_high_value_ghosts(
 # =====================================================================================
 
 
+def detect_anomalies(
+    current_accounts: List[AccountContext],
+    historical_accounts: Optional[Dict[str, AccountContext]],
+    config: Dict[str, Any]
+) -> List[Dict[str, Any]]:
+    """
+    detect statistical anomalies in account behavior.
+    
+    identifies unusual patterns that deviate significantly from baseline.
+    
+    args:
+        current_accounts: current account contexts
+        historical_accounts: historical data for baseline comparison
+        config: full configuration dictionary
+    
+    returns:
+        list of detected anomalies
+    """
+    
+    anomalies = []
+    
+    if not historical_accounts:
+        logger.warning("no historical data available for anomaly detection")
+        return anomalies
+    
+    try:
+        thresholds = config['alert_engine']['anomaly_detection']
+        
+        for current in current_accounts:
+            if current.account_id not in historical_accounts:
+                continue
+            
+            historical = historical_accounts[current.account_id]
+            
+            # activity drop anomaly
+            if historical.activities_last_30d > 0:
+                activity_change_pct = (
+                    (historical.activities_last_30d - current.activities_last_30d) /
+                    historical.activities_last_30d * 100
+                )
+                
+                if activity_change_pct >= thresholds['activity_drop_threshold']:
+                    anomalies.append({
+                        'type': 'activity_collapse',
+                        'account_id': current.account_id,
+                        'account_name': current.account_name or current.account_id,
+                        'severity': 'high',
+                        'description': f"Activity dropped {activity_change_pct:.0f}% from baseline",
+                        'baseline': historical.activities_last_30d,
+                        'current': current.activities_last_30d
+                    })
+            
+            # revenue drop anomaly
+            if historical.transaction_value_30d > 0:
+                revenue_change_pct = (
+                    (float(historical.transaction_value_30d) - float(current.transaction_value_30d)) /
+                    float(historical.transaction_value_30d) * 100
+                )
+                
+                if revenue_change_pct >= thresholds['revenue_drop_threshold']:
+                    anomalies.append({
+                        'type': 'revenue_collapse',
+                        'account_id': current.account_id,
+                        'account_name': current.account_name or current.account_id,
+                        'severity': 'high',
+                        'description': f"Revenue dropped {revenue_change_pct:.0f}% from baseline",
+                        'baseline': float(historical.transaction_value_30d),
+                        'current': float(current.transaction_value_30d)
+                    })
+            
+            # engagement score drop anomaly
+            score_drop = historical.engagement_score - current.engagement_score
+            if score_drop >= thresholds['engagement_score_drop']:
+                anomalies.append({
+                    'type': 'engagement_score_drop',
+                    'account_id': current.account_id,
+                    'account_name': current.account_name or current.account_id,
+                    'severity': 'medium',
+                    'description': f"Engagement score dropped {score_drop:.0f} points",
+                    'baseline': historical.engagement_score,
+                    'current': current.engagement_score
+                })
+        
+        logger.info(f"detected {len(anomalies)} anomalies")
+        return anomalies
+    
+    except Exception as e:
+        logger.error(f"anomaly detection failed: {e}")
+        return []
