@@ -210,3 +210,419 @@ insight_engine:
 #  RECOMMENDATION ENGINE CONFIGURATION
 # =====================================================================================
 
+recommendation_engine:
+  rules:
+    
+    # === PRIORITY 1: CRITICAL INTERVENTIONS ===
+    
+    immediate_executive_intervention:
+      priority: 1
+      response_hours: 4
+      category: 'rescue'
+      triggers:
+        - 'severity == "critical"'
+        - 'category == "churn_risk"'
+      action: "IMMEDIATE EXECUTIVE INTERVENTION"
+      steps:
+        - "Executive sponsor calls account within 4 hours"
+        - "Identify root cause: champion left? budget frozen? competitive threat?"
+        - "If salvageable: create 30-day recovery plan with weekly milestones"
+        - "If not: mark as churned and conduct exit interview for learnings"
+      impact_formula: 'transaction_value_90d * 4 * 0.3'
+      impact_description: 'Potential annual revenue recovery'
+    
+    payment_method_rescue:
+      priority: 1
+      response_hours: 4
+      category: 'payment_rescue'
+      triggers:
+        - 'severity == "critical"'
+        - 'category == "payment_risk"'
+      action: "URGENT PAYMENT RESOLUTION"
+      steps:
+        - "Call account within 4 hours - do NOT email"
+        - "Help update payment method immediately (walk them through if needed)"
+        - "If financial hardship: offer payment plan or temporary pause (NOT cancellation)"
+        - "Follow up in 24 hours to confirm payment processed"
+      impact_formula: 'transaction_value_30d * 12 * 0.8'
+      impact_description: 'Annual revenue at immediate risk'
+    
+    critical_account_rescue:
+      priority: 1
+      response_hours: 8
+      category: 'retention'
+      triggers:
+        - 'account_status == "critical"'
+      action: "CRITICAL ACCOUNT RESCUE PROTOCOL"
+      steps:
+        - "Account manager + executive sponsor joint call within 8 hours"
+        - "Conduct value realization review: are they getting ROI?"
+        - "Identify gaps: features they need? support issues? pricing concerns?"
+        - "Create joint success plan with concrete deliverables and timeline"
+        - "Schedule weekly check-ins for next 60 days"
+      impact_formula: 'transaction_value_90d * 4 * 0.4'
+      impact_description: 'Annual revenue at critical risk'
+    
+    # === PRIORITY 2: HIGH URGENCY ACTIONS ===
+    
+    passive_customer_engagement:
+      priority: 2
+      response_hours: 24
+      category: 'engagement'
+      triggers:
+        - 'account_status == "healthy_disengaged"'
+        - 'transaction_value_30d > 500'
+      action: "RE-ENGAGEMENT CAMPAIGN"
+      steps:
+        - "Schedule value review call within 24 hours"
+        - "Ask: Are you getting value? What would make this more valuable?"
+        - "Offer training session or product deep-dive"
+        - "Introduce them to community/peer group"
+        - "Set up monthly check-ins to build relationship"
+      impact_formula: 'transaction_value_30d * 12 * 0.6'
+      impact_description: 'Annual revenue at risk from silent churn'
+    
+    at_risk_recovery:
+      priority: 2
+      response_hours: 24
+      category: 'retention'
+      triggers:
+        - 'account_status == "at_risk"'
+      action: "AT-RISK ACCOUNT RECOVERY"
+      steps:
+        - "Call within 24 hours to understand current status"
+        - "Review recent changes: new stakeholders? budget changes? usage patterns?"
+        - "Address any outstanding issues or concerns"
+        - "Re-establish engagement cadence with clear value propositions"
+      impact_formula: 'transaction_value_90d * 4 * 0.5'
+      impact_description: 'Annual revenue at moderate risk'
+    
+    velocity_recovery:
+      priority: 2
+      response_hours: 24
+      category: 'engagement'
+      triggers:
+        - 'severity == "high"'
+        - 'category == "engagement_decline"'
+      action: "ACTIVITY RECOVERY PLAN"
+      steps:
+        - "Call within 24 hours to understand activity drop"
+        - "Possible causes: champion change, internal re-org, budget review, competitor"
+        - "If champion change: immediately connect with new stakeholder"
+        - "If budget review: prepare ROI documentation and case study"
+        - "If competitor: schedule executive briefing on your differentiators"
+      impact_formula: 'transaction_value_90d * 4 * 0.4'
+      impact_description: 'Annual revenue at risk from disengagement'
+    
+    revenue_decline_intervention:
+      priority: 2
+      response_hours: 48
+      category: 'retention'
+      triggers:
+        - 'severity == "high"'
+        - 'category == "revenue_decline"'
+      action: "REVENUE RECOVERY PLAN"
+      steps:
+        - "Schedule account review within 48 hours"
+        - "Analyze usage patterns: why is spend declining?"
+        - "Identify if they moved workload elsewhere or reduced usage"
+        - "Present expansion or retention offer based on findings"
+        - "Create 60-day plan to recover or stabilize revenue"
+      impact_formula: 'annual_revenue_impact * 0.6'
+      impact_description: 'Revenue decline recovery potential'
+    
+    # === PRIORITY 3: EXPANSION OPPORTUNITIES ===
+    
+    upsell_expansion:
+      priority: 3
+      response_hours: 72
+      category: 'expansion'
+      triggers:
+        - 'account_status == "engaged_at_risk"'
+      action: "EXPANSION OPPORTUNITY PURSUIT"
+      steps:
+        - "Schedule expansion discovery call within 72 hours"
+        - "Review their usage patterns: where are they pushing limits?"
+        - "Present tiered pricing for increased capacity/features"
+        - "Quantify ROI of expansion (time saved, revenue enabled)"
+        - "Offer trial period for higher tier or additional features"
+      impact_formula: 'transaction_value_30d * 12 * 0.5'
+      impact_description: 'Potential annual revenue expansion'
+    
+    momentum_expansion:
+      priority: 3
+      response_hours: 72
+      category: 'expansion'
+      triggers:
+        - 'severity == "medium"'
+        - 'category == "expansion"'
+      action: "CAPITALIZE ON MOMENTUM"
+      steps:
+        - "Reach out within 72 hours while momentum is high"
+        - "Explore: What's driving the increased usage?"
+        - "Position expansion features that align with their growth"
+        - "Offer expansion pricing or trial of premium features"
+      impact_formula: 'transaction_value_30d * 12 * 0.4'
+      impact_description: 'Expansion potential based on momentum'
+    
+    # === PRIORITY 3: PAYMENT MAINTENANCE ===
+    
+    payment_proactive_update:
+      priority: 3
+      response_hours: 48
+      category: 'payment_maintenance'
+      triggers:
+        - 'payment_failed_rate > 0'
+        - 'payment_failed_rate < 0.3'
+        - 'transaction_count_30d >= 1'
+      action: "PROACTIVE PAYMENT UPDATE"
+      steps:
+        - "Email within 48 hours with subject: Action needed: Update payment method"
+        - "Provide direct link to payment settings (minimize friction)"
+        - "If no response in 24 hours: call them"
+        - "Emphasize: We want to avoid service interruption"
+      impact_formula: 'transaction_value_30d * 12 * 0.9'
+      impact_description: 'Revenue at risk from payment issues'
+    
+    # === PRIORITY 4: ROUTINE MAINTENANCE ===
+    
+    health_check_healthy_engaged:
+      priority: 4
+      response_hours: 168
+      category: 'maintenance'
+      triggers:
+        - 'account_status == "healthy_engaged"'
+      action: "QUARTERLY HEALTH CHECK"
+      steps:
+        - "Schedule quarterly business review"
+        - "Review: satisfaction, feature requests, ROI metrics"
+        - "Ask: What would make this more valuable?"
+        - "Introduce new features they might not know about"
+        - "Identify potential expansion opportunities"
+      impact_formula: 'transaction_value_30d * 12 * 0.1'
+      impact_description: 'Retention and potential expansion'
+    
+    health_check_healthy_disengaged_low:
+      priority: 4
+      response_hours: 168
+      category: 'maintenance'
+      triggers:
+        - 'account_status == "healthy_disengaged"'
+        - 'transaction_value_30d <= 500'
+      action: "LIGHT-TOUCH CHECK-IN"
+      steps:
+        - "Send quarterly email check-in"
+        - "Share relevant content or feature updates"
+        - "Ask if they need any support"
+        - "Keep it low-touch - they prefer self-service"
+      impact_formula: 'transaction_value_30d * 12 * 0.05'
+      impact_description: 'Retention of self-service account'
+    
+    ghost_cleanup_assessment:
+      priority: 4
+      response_hours: 336
+      category: 'cleanup'
+      triggers:
+        - 'account_status == "ghost"'
+      action: "GHOST ACCOUNT ASSESSMENT"
+      steps:
+        - "Send final check-in email: Are you still using this?"
+        - "If no response in 2 weeks: mark as inactive"
+        - "Archive account data but keep for potential reactivation"
+        - "Update internal records to focus on active accounts"
+      impact_formula: '0'
+      impact_description: 'Operational efficiency gain'
+    
+    # === FALLBACK RECOMMENDATION (ALWAYS MATCHES) ===
+    
+    continue_monitoring:
+      priority: 5
+      response_hours: 720
+      category: 'monitoring'
+      triggers:
+        - 'composite_score >= 0'  # always true - catch-all
+      action: "CONTINUE MONITORING"
+      steps:
+        - "No immediate action required"
+        - "Continue monitoring account metrics"
+        - "Watch for trend changes or anomalies"
+        - "Maintain standard engagement cadence"
+      impact_formula: 'transaction_value_30d * 12 * 0.02'
+      impact_description: 'General account maintenance'
+
+  # impact multipliers based on account characteristics
+  impact_multipliers:
+    high_value_account:
+      threshold: 5000  # transaction_value_30d
+      multiplier: 1.5
+    
+    long_term_account:
+      threshold: 365  # days_since_first_transaction
+      multiplier: 1.3
+    
+    rapid_decline:
+      threshold: 70  # velocity_drop_pct or transaction_drop_pct
+      multiplier: 1.4
+
+
+# =====================================================================================
+#  ALERT ENGINE CONFIGURATION
+# =====================================================================================
+
+alert_engine:
+  # critical alerts require immediate action
+  critical_alerts:
+    
+    sudden_death:
+      alert_text: "SUDDEN DEATH ALERT: {account_name} went from healthy to critical in {timeframe} days"
+      triggers:
+        - 'current_health_score < 30'
+        - 'previous_health_score >= 60'
+        - 'days_between <= 14'
+      escalate_to: 'executive'
+      notification_channels: ['email', 'slack']
+    
+    payment_failure_spike:
+      alert_text: "PAYMENT FAILURE SPIKE: {count} accounts with >30% failure rate in last 7 days"
+      triggers:
+        - 'payment_failed_rate >= 0.3'
+        - 'transaction_count_7d >= 1'
+      escalate_to: 'finance_team'
+      notification_channels: ['email', 'slack']
+    
+    high_value_ghost:
+      alert_text: "HIGH-VALUE GHOST: {account_name} (${avg_transaction_size:,.0f} avg) - no activity {days_inactive} days"
+      triggers:
+        - 'avg_transaction_size >= 2000'
+        - 'days_since_last_activity >= 30'
+      escalate_to: 'account_owner'
+      notification_channels: ['email']
+  
+  # anomaly detection thresholds
+  anomaly_detection:
+    activity_drop_threshold: 70  # percent drop from baseline
+    revenue_drop_threshold: 50   # percent drop from baseline
+    engagement_score_drop: 40    # absolute drop in score
+
+
+# =====================================================================================
+#  PREDICTIVE ENGINE CONFIGURATION
+# =====================================================================================
+
+predictive_engine:
+  
+  # churn probability prediction
+  churn_prediction:
+    model_type: 'rule_based'  # or 'ml' when model available
+    
+    # component weights for composite scoring
+    weights:
+      health_score: 0.35
+      engagement_score: 0.20
+      payment_reliability: 0.25
+      activity_velocity: 0.10
+      transaction_trend: 0.10
+    
+    # intelligent penalties
+    penalties:
+      ghost_account: 0.3        # 70% churn probability boost
+      payment_failure: 0.4      # 60% churn probability boost
+      velocity_collapse: 0.25   # 75% churn probability boost
+      revenue_decline: 0.2      # 80% churn probability boost
+    
+    # thresholds for classification
+    thresholds:
+      high_risk: 0.70      # >70% churn probability
+      medium_risk: 0.40    # 40-70%
+      low_risk: 0.20       # <20%
+  
+  # revenue forecasting
+  revenue_forecast:
+    model_type: 'trend_based'
+    
+    # trend multipliers
+    trend_multipliers:
+      increasing: 1.2
+      flat: 1.0
+      decreasing: 0.6
+    
+    # confidence factors
+    confidence_factors:
+      high_consistency: 0.9    # low variance in transactions
+      medium_consistency: 0.7
+      low_consistency: 0.5     # high variance
+  
+  # expansion probability
+  expansion_prediction:
+    model_type: 'rule_based'
+    
+    weights:
+      engagement_score: 0.40
+      activity_momentum: 0.30
+      current_spend_ratio: 0.20  # low spend relative to activity
+      account_tenure: 0.10
+    
+    thresholds:
+      high_potential: 0.70
+      medium_potential: 0.40
+      low_potential: 0.20
+  
+  # ml model settings (for future use)
+  ml_model:
+    enabled: false
+    model_path: null
+    version: null
+    fallback_to_rules: true
+
+
+# =====================================================================================
+#  DATA SOURCES
+# =====================================================================================
+
+data_sources:
+  primary_table: 'account_engagement_daily'
+  
+  required_fields:
+    - account_id
+    - calculation_date
+    - engagement_score
+    - account_health_score
+    - composite_score
+    - account_status
+    - activities_last_7d
+    - activities_last_30d
+    - transaction_count_7d
+    - transaction_count_30d
+    - transaction_count_90d
+    - transaction_value_7d
+    - transaction_value_30d
+    - transaction_value_90d
+    - avg_transaction_size
+    - payment_success_rate
+    - payment_pending_rate
+    - payment_failed_rate
+    - engagement_trend
+    - transaction_trend
+    - days_since_last_activity
+    - days_since_last_transaction
+
+
+# =====================================================================================
+#  OUTPUT CONFIGURATION
+# =====================================================================================
+
+output:
+  format: 'json'
+  include_portfolio_summary: true
+  include_entity_details: true
+  include_supporting_data: true
+  
+  portfolio_summary:
+    include_critical_count: true
+    include_total_risk_value: true
+    include_expansion_potential: true
+  
+  entity_intelligence:
+    max_insights_per_account: 5
+    max_recommendations_per_account: 3
+    include_predictions: true
