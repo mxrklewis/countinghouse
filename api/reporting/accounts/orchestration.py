@@ -308,3 +308,322 @@ def _serialize_alert(alert) -> Dict[str, Any]:
 
 
 
+def _serialize_prediction(pred) -> Dict[str, Any]:
+    """serialize prediction object to dictionary."""
+    return {
+        'churn_probability': pred.churn_probability,
+        'churn_risk_level': pred.churn_risk_level,
+        'revenue_forecast_30d': float(pred.revenue_forecast_30d),
+        'revenue_forecast_90d': float(pred.revenue_forecast_90d),
+        'forecast_confidence': pred.forecast_confidence,
+        'expansion_probability': pred.expansion_probability,
+        'expansion_potential_usd': float(pred.expansion_potential_usd),
+        'prediction_method': pred.prediction_method
+    }
+
+
+
+
+# =====================================================================================
+#  DATA LOADING
+# =====================================================================================
+
+
+def load_accounts_from_database(
+    calculation_date: date,
+    config: Dict[str, Any]
+) -> List[AccountContext]:
+    """
+    load account data from database.
+    
+    queries account_engagement_daily table for specified date.
+    
+    args:
+        calculation_date: date to load data for
+        config: configuration dictionary
+    
+    returns:
+        list of account contexts
+    """
+    
+    try:
+        # query to fetch account data
+        query = f"""
+            SELECT
+                aed.account_id,
+                aed.calculation_date,
+                aed.engagement_score,
+                aed.account_health_score,
+                aed.composite_score,
+                aed.account_status,
+                aed.emails_sent_count,
+                aed.emails_received_count,
+                aed.email_reply_rate,
+                aed.meetings_count,
+                aed.unique_contacts_touched,
+                aed.engagement_balance,
+                aed.opportunity_activity_ratio,
+                aed.total_touchpoints,
+                aed.activities_last_7d,
+                aed.activities_last_30d,
+                aed.days_since_last_activity,
+                aed.engagement_trend,
+                aed.transaction_count_7d,
+                aed.transaction_count_30d,
+                aed.transaction_count_90d,
+                aed.transaction_value_7d,
+                aed.transaction_value_30d,
+                aed.transaction_value_90d,
+                aed.avg_transaction_size,
+                aed.days_since_last_transaction,
+                aed.days_since_first_transaction,
+                aed.transaction_trend,
+                aed.payment_success_rate,
+                aed.payment_pending_rate,
+                aed.payment_failed_rate,
+                aed.is_ghost_risk,
+                aed.is_health_risk,
+
+                a.account_name
+
+            FROM account_engagement_daily aed
+            JOIN accounts a ON aed.account_id = a.id
+            WHERE calculation_date = :calc_date
+            ORDER BY composite_score DESC;
+        """
+        
+        params = {'calc_date': calculation_date}
+        results = execute_query(query, params)
+        
+        accounts = []
+        for row in results:
+            account = AccountContext(
+                account_id=str(row[0]),
+                account_name= row[33],
+                calculation_date=row[1],
+                engagement_score=float(row[2]) if row[2] else 0.0,
+                account_health_score=float(row[3]) if row[3] else 0.0,
+                composite_score=float(row[4]) if row[4] else 0.0,
+                account_status=row[5] or 'unknown',
+                emails_sent_count=row[6] or 0,
+                emails_received_count=row[7] or 0,
+                email_reply_rate=float(row[8]) if row[8] else 0.0,
+                meetings_count=row[9] or 0,
+                unique_contacts_touched=row[10] or 0,
+                engagement_balance=float(row[11]) if row[11] else 0.0,
+                opportunity_activity_ratio=float(row[12]) if row[12] else 0.0,
+                total_touchpoints=row[13] or 0,
+                activities_last_7d=row[14] or 0,
+                activities_last_30d=row[15] or 0,
+                days_since_last_activity=row[16] or 999,
+                engagement_trend=row[17] or 'flat',
+                transaction_count_7d=row[18] or 0,
+                transaction_count_30d=row[19] or 0,
+                transaction_count_90d=row[20] or 0,
+                transaction_value_7d=Decimal(str(row[21])) if row[21] else Decimal('0.0'),
+                transaction_value_30d=Decimal(str(row[22])) if row[22] else Decimal('0.0'),
+                transaction_value_90d=Decimal(str(row[23])) if row[23] else Decimal('0.0'),
+                avg_transaction_size=Decimal(str(row[24])) if row[24] else Decimal('0.0'),
+                days_since_last_transaction=row[25] or 999,
+                days_since_first_transaction=row[26] or 999,
+                transaction_trend=row[27] or 'flat',
+                payment_success_rate=float(row[28]) if row[28] else 0.0,
+                payment_pending_rate=float(row[29]) if row[29] else 0.0,
+                payment_failed_rate=float(row[30]) if row[30] else 0.0,
+                is_ghost_risk=row[31] or False,
+                is_health_risk=row[32] or False
+            )
+            accounts.append(account)
+        
+        logger.info(f"loaded {len(accounts)} accounts from database")
+        return accounts
+    
+    except Exception as e:
+        logger.error(f"failed to load accounts from database: {e}")
+        return []
+
+
+
+# =====================================================================================
+#  PREFECT FLOW
+# =====================================================================================
+
+
+from prefect import flow, task
+
+
+
+@task(name="load-accounts", retries=3)
+def load_accounts_task(
+    calculation_date: date,
+    config: Dict[str, Any]
+) -> List[AccountContext]:
+    """
+    prefect task: load account data from database.
+    
+    args:
+        calculation_date: date to load data for
+        config: configuration dictionary
+    
+    returns:
+        list of account contexts
+    """
+    logger.info(f"loading account data for {calculation_date}")
+    accounts = load_accounts_from_database(calculation_date, config)
+    
+    if not accounts:
+        logger.warning("no accounts found in database")
+        return []
+    
+    logger.info(f"loaded {len(accounts)} accounts")
+    return accounts
+
+
+@task(name="generate-intelligence")
+def generate_intelligence_task(
+    accounts: List[AccountContext],
+    config: Dict[str, Any]
+) -> Dict[str, Any]:
+    """
+    prefect task: generate portfolio intelligence.
+    
+    args:
+        accounts: list of account contexts
+        config: configuration dictionary
+    
+    returns:
+        comprehensive intelligence report
+    """
+    logger.info(f"generating intelligence for {len(accounts)} accounts")
+    report = generate_portfolio_intelligence(accounts, config)
+    
+    logger.info(
+        f"intelligence generated: {report['report_metadata']['insights_generated']} insights, "
+        f"{report['report_metadata']['recommendations_generated']} recommendations"
+    )
+    
+    return report
+
+
+@task(name="save-report")
+def save_report_task(
+    report: Dict[str, Any],
+    output_path: str
+) -> str:
+    """
+    prefect task: save intelligence report to file.
+    
+    args:
+        report: intelligence report dictionary
+        output_path: path to save report
+    
+    returns:
+        output file path
+    """
+    logger.info(f"saving report to {output_path}")
+    
+    with open(output_path, 'w') as f:
+        json.dump(report, f, indent=2, default=str)
+    
+    logger.info(f"report saved successfully to {output_path}")
+    return output_path
+
+
+
+
+
+
+@flow(name="account-intelligence-daily", log_prints=True)
+
+def generate_account_intelligence(
+    calculation_date: Optional[date] = None,
+    config_path: str = 'api/reporting/accounts/config.yaml',
+    output_path: str = 'intelligence_report.json',
+    save_to_db: bool = True
+
+) -> Dict[str, Any]:
+    """
+    prefect flow: daily account intelligence generation.
+    
+    orchestrates the complete intelligence generation pipeline:
+        1. load configuration
+        2. load account data
+        3. generate insights, recommendations, alerts, predictions
+        4. save comprehensive report
+    
+    args:
+        calculation_date: date to generate intelligence for (defaults to today)
+        config_path: path to configuration file
+        output_path: path to save output report
+    
+    returns:
+        intelligence report dictionary
+    
+    usage:
+        # run manually
+        from intelligence_orchestrator import account_intelligence_flow
+        report = account_intelligence_flow(calculation_date=date(2025, 1, 2))
+        
+        # deploy to prefect
+        account_intelligence_flow.serve(
+            name="account-intelligence-daily",
+            cron="0 6 * * *"  # run daily at 6am
+        )
+    """
+    
+    # default to today if not provided
+    if calculation_date is None:
+        calculation_date = date.today() - timedelta(days=1)
+    
+    logger.info(f"starting account intelligence flow for {calculation_date}")
+    
+    try:
+        # step 1: load configuration
+        config = load_config(config_path)
+        
+        # step 2: load account data
+        accounts = load_accounts_task(calculation_date, config)
+        
+        if not accounts:
+            logger.error("no accounts loaded, cannot generate intelligence")
+            return {
+                'error': 'no records of account health data found',
+                'calculation_date': calculation_date.isoformat()
+            }
+        
+        # step 3: generate intelligence
+        report = generate_intelligence_task(accounts, config)
+
+
+        # step 4: save to database (optional)
+        if save_to_db:
+            db_result = save_intelligence_to_database(
+                report,
+                calculation_date,
+                report_type='account_intelligence'
+            )
+            logger.info(f"""Report Successfully saved to Database !
+                            Stats: {db_result}""")
+        
+        # step 5: save report
+        if not save_to_db:
+            save_report_task(report, output_path)
+        
+        # print summary
+        print("\n" + "="*80)
+        print("ACCOUNT INTELLIGENCE REPORT SUMMARY")
+        print("="*80)
+        print(f"Generated: {report['report_metadata']['generated_at']}")
+        print(f"Accounts Analyzed: {report['report_metadata']['accounts_analyzed']}")
+        print(f"Insights Generated: {report['report_metadata']['insights_generated']}")
+        print(f"Recommendations: {report['report_metadata']['recommendations_generated']}")
+        print(f"Critical Alerts: {report['report_metadata']['alerts_generated']}")
+        print("\n" + report['portfolio_overview']['summary_text'])
+        print("="*80 + "\n")
+        
+        logger.info("account intelligence flow completed successfully")
+        return report
+    
+    except Exception as e:
+        logger.error(f"account intelligence flow failed: {e}", exc_info=True)
+        raise
