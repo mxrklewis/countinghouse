@@ -202,3 +202,325 @@ insight_engine:
         - 'health_score >= 50'
       consultant_insight: "Enterprise deal in late stages. Ensure executive alignment and remove any remaining blockers."
 
+# -------------------------------------------------------------------------------------
+# RECOMMENDATION ENGINE - ACTIONABLE STEPS
+# -------------------------------------------------------------------------------------
+recommendation_engine:
+  
+  rules:
+    
+    # ===== IMMEDIATE INTERVENTIONS =====
+    
+    dying_deal_intervention:
+      priority: 1
+      response_hours: 4
+      category: 'deal_rescue'
+      triggers:
+        - 'stage_duration_days >= 60'
+        - 'health_score < 40'
+        - 'deal_amount >= 10000'
+        - 'current_stage not in [0, 6]'
+      action: "Immediate intervention - deal is dying"
+      steps:
+        - "Call account within 4 hours to understand current status"
+        - "Ask directly: Is this deal still happening? What changed?"
+        - "Identify if champion left, budget frozen, or competition won"
+        - "Decision point: Create aggressive recovery plan OR close_lost"
+        - "If closing_lost: Document reason for future learning"
+      impact_formula: 'deal_amount * 12 * 0.3'
+      impact_description: 'Potential recovery if intervention successful (30% save rate)'
+    
+    regression_investigation:
+      priority: 1
+      response_hours: 8
+      category: 'deal_rescue'
+      triggers:
+        - 'has_regressed = true'
+      action: "Investigate regression immediately"
+      steps:
+        - "Talk to rep: Why did deal move backwards?"
+        - "Identify root cause: Champion change? Budget? Competition?"
+        - "Re-qualify opportunity against BANT criteria"
+        - "If viable: Create recovery plan with specific milestones"
+        - "If not viable: Close_lost and reallocate resources"
+      impact_formula: 'deal_amount * 12 * 0.4'
+      impact_description: 'Revenue recovery if issue addressable'
+    
+    high_value_rescue:
+      priority: 1
+      response_hours: 4
+      category: 'strategic'
+      triggers:
+        - 'health_score < 30'
+        - 'deal_amount >= 50000'
+        - 'current_stage >= 3'
+      action: "High-value deal rescue protocol"
+      steps:
+        - "Escalate to sales manager and director immediately"
+        - "Schedule executive sponsor call within 24 hours"
+        - "Conduct deal review: What's the real blocker?"
+        - "Propose executive business review (EBR) with customer"
+        - "Create detailed recovery timeline with checkpoints"
+      impact_formula: 'deal_amount * 12 * 0.5'
+      impact_description: 'High-value deal recovery'
+    
+    # ===== FORECAST CORRECTIONS =====
+    
+    update_forecast:
+      priority: 2
+      response_hours: 24
+      category: 'forecasting'
+      triggers:
+        - 'predicted_days > days_to_expected_close * 1.5'
+        - 'days_to_expected_close <= 30'
+      action: "Correct unrealistic forecast"
+      steps:
+        - "Review deal status with rep"
+        - "Calculate realistic close date based on velocity: {predicted_days} days"
+        - "Update expected_close_date in CRM"
+        - "Adjust pipeline forecast accordingly"
+        - "Set realistic expectations with leadership"
+      impact_formula: 'deal_amount * 0.1'
+      impact_description: 'Forecast accuracy improvement'
+    
+    validate_close_readiness:
+      priority: 2
+      response_hours: 24
+      category: 'forecasting'
+      triggers:
+        - 'days_to_expected_close <= 7'
+        - 'health_score < 60'
+      action: "Validate deal can actually close this week"
+      steps:
+        - "Confirm champion commitment and decision timeline"
+        - "Verify all paperwork/approvals are in place"
+        - "Identify any last-minute blockers"
+        - "If not ready: Push close date by {predicted_days} days"
+        - "Communicate updated forecast immediately"
+      impact_formula: 'deal_amount * 0.15'
+      impact_description: 'Avoid forecast miss'
+    
+    # ===== ACCELERATION STRATEGIES =====
+    
+    accelerate_slow_mover:
+      priority: 3
+      response_hours: 72
+      category: 'velocity'
+      triggers:
+        - 'stage_velocity_score < 40'
+        - 'stage_duration_days >= 30'
+        - 'health_score >= 50'
+      action: "Accelerate deal progression"
+      steps:
+        - "Identify bottleneck: What's slowing this down?"
+        - "Propose accelerated timeline with milestones"
+        - "Offer pilot/POC to reduce decision risk"
+        - "Schedule regular check-ins (weekly minimum)"
+        - "Consider executive involvement to expedite"
+      impact_formula: 'deal_amount * 12 * 0.2'
+      impact_description: 'Revenue acceleration through faster close'
+    
+    maintain_momentum:
+      priority: 3
+      response_hours: 168
+      category: 'momentum'
+      triggers:
+        - 'stage_velocity_score >= 70'
+        - 'health_score >= 70'
+      action: "Maintain positive momentum"
+      steps:
+        - "Continue current engagement strategy"
+        - "Proactively address any potential blockers"
+        - "Ensure champion has everything needed"
+        - "Prepare for next stage transition"
+        - "Keep leadership informed of progress"
+      impact_formula: 'deal_amount * 12 * 0.9'
+      impact_description: 'High probability close'
+    
+    # ===== RE-ENGAGEMENT =====
+    
+    revive_overdue_deal:
+      priority: 2
+      response_hours: 24
+      category: 'reengagement'
+      triggers:
+        - 'days_to_expected_close < -14'
+        - 'is_stalled = false'
+      action: "Re-engage overdue opportunity"
+      steps:
+        - "Reach out to champion: What happened?"
+        - "Understand if timeline changed or deal is dead"
+        - "If timing issue: Set new realistic close date"
+        - "If deal dead: Close_lost and document learnings"
+        - "Don't let deals languish in limbo"
+      impact_formula: 'deal_amount * 12 * 0.25'
+      impact_description: 'Recovery of stale opportunity'
+
+# -------------------------------------------------------------------------------------
+# ALERT ENGINE - CRITICAL ISSUES
+# -------------------------------------------------------------------------------------
+alert_engine:
+  
+  # Alert rules (each produces list of specific deals)
+  rules:
+    
+    critical_health_high_value:
+      severity: 'critical'
+      category: 'revenue_risk'
+      triggers:
+        - 'health_score < 30'
+        - 'deal_amount >= 50000'
+        - 'current_stage >= 3'
+      alert_template: "CRITICAL: {count} high-value deals in critical health condition"
+      escalate_to: ['sales_director', 'sales_manager']
+      notification: ['email', 'slack']
+    
+    regression_alert:
+      severity: 'critical'
+      category: 'deal_movement'
+      triggers:
+        - 'has_regressed = true'
+      alert_template: "CRITICAL: {count} deals regressed to earlier stages"
+      escalate_to: ['sales_manager']
+      notification: ['email', 'slack']
+    
+    forecast_risk:
+      severity: 'high'
+      category: 'forecasting'
+      triggers:
+        - 'days_to_expected_close <= 7'
+        - 'health_score < 60'
+      alert_template: "WARNING: {count} deals expected to close this week showing weak signals"
+      escalate_to: ['sales_manager']
+      notification: ['email']
+    
+    dying_deals:
+      severity: 'high'
+      category: 'stagnation'
+      triggers:
+        - 'stage_duration_days >= 60'
+        - 'health_score < 50'
+        - 'deal_amount >= 10000'
+      alert_template: "ALERT: {count} deals stagnating and need intervention"
+      escalate_to: ['sales_manager']
+      notification: ['email']
+  
+  # Week-over-week anomaly detection
+  anomaly_detection:
+    health_score_drop:
+      threshold_pct: -15  # 15% drop
+      severity: 'high'
+    
+    win_probability_drop:
+      threshold_pct: -20  # 20% drop
+      severity: 'high'
+
+# -------------------------------------------------------------------------------------
+# TREND ANALYSIS (SIMPLE, BAKED INTO INSIGHTS)
+# -------------------------------------------------------------------------------------
+trend_analysis:
+  
+  # How far back to look for trends
+  lookback_days: 7  # Week-over-week comparison
+  
+  # Trend classifications
+  health_trend:
+    improving: 'health_change >= 10'
+    stable: '-10 < health_change < 10'
+    declining: 'health_change <= -10'
+  
+  # What to track
+  tracked_metrics:
+    - 'health_score'
+    - 'stage_velocity_score'
+    - 'win_probability'
+
+
+
+# -------------------------------------------------------------------------------------
+# PREDICTIVE ENGINE (ML-READY WITH INTELLIGENT RULE-BASED FALLBACKS)
+# -------------------------------------------------------------------------------------
+predictive_engine:
+  
+  # Win probability model
+  win_probability:
+    model_type: 'rule_based'  # 'ml_model' when ready
+    
+    # Features used (for ML model)
+    features:
+      - 'health_score'
+      - 'stage_velocity_score'
+      - 'engagement_momentum'
+      - 'activities_last_30_days'
+      - 'stage_duration_days'
+      - 'days_to_expected_close'
+      - 'has_regressed'
+      - 'is_stalled'
+    
+    # Rule-based weights (intelligent fallback)
+    rule_based_weights:
+      health_score: 0.35           # Most important
+      stage_velocity_score: 0.20
+      engagement_momentum_score: 0.15
+      stage_progression: 0.15      # Later stages = higher prob
+      activity_recency: 0.10
+      close_date_proximity: 0.05
+    
+    # Engagement momentum to score mapping
+    engagement_scores:
+      accelerating: 100
+      stable: 75
+      declining: 40
+      stalled: 10
+      unknown: 50
+    
+    # ML model configuration
+    ml_model:
+      enabled: false
+      model_path: null
+      feature_engineering_pipeline: null
+      version: null
+  
+  # Time-to-close prediction
+  time_to_close:
+    model_type: 'rule_based'
+    
+    # Rule-based calculation
+    baseline_calculation: 'remaining_stages * avg_stage_duration * velocity_multiplier'
+    
+    # Velocity multipliers (intelligent)
+    velocity_multipliers:
+      stage_velocity_high: 0.7    # Fast movers close 30% faster
+      stage_velocity_medium: 1.0   # Average speed
+      stage_velocity_low: 1.5      # Slow movers take 50% longer
+    
+    # ML model configuration
+    ml_model:
+      enabled: false
+      model_path: null
+  
+  # Revenue forecasting
+  revenue_forecast:
+    model_type: 'rule_based'
+    
+    # Stage-based base probabilities
+    stage_probabilities:
+      1: 0.10   # 10% chance of closing
+      2: 0.25
+      3: 0.50
+      4: 0.75
+      5: 0.90
+      6: 1.00   # Already won
+      0: 0.00   # Already lost
+    
+    # Health-based adjustments (multipliers)
+    health_adjustments:
+      critical: 0.50   # Cut probability in half
+      high: 0.75       # 25% reduction
+      medium: 0.90     # 10% reduction
+      low: 1.00        # No reduction
+    
+    # ML model configuration
+    ml_model:
+      enabled: false
+      model_path: null
