@@ -160,3 +160,244 @@ def get_accounts(
 
 # should come before all the other {account_id} functiona
 
+@router.get("/accounts/risk")
+
+def get_top_accounts_at_risk(
+    limit: int = 5,
+    calculation_date: Optional[date] = None
+
+):  
+    """
+    Get Top at Risk Accounts
+
+    Defaults to today
+    """
+
+    working_date = calculation_date or date.today()
+
+    try:
+        risky_accounts = get_accounts_at_risk(
+            calculation_date=working_date,
+            limit=limit
+        )
+
+        return risky_accounts
+
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, 
+            detail=f"Internal Server Error processing query: {e}")
+
+    
+
+
+
+@router.get("/accounts/{account_id}")
+
+def get_account_intelligence(
+    account_id: str, 
+    scope: str = 'all',
+
+    report_date: Optional[date] = None
+):
+    """
+    Get Account Intelligence For a given Account
+
+    Returns a Comprehensive Report per account ID
+    """
+
+    try:
+        if report_date:
+            returned_report = extract_account_intelligence_report(report_date=report_date)
+        
+        else:
+            returned_report = extract_account_intelligence_report()
+
+
+        response = get_account_intelligence_per_id(
+            report=returned_report,
+            target_account_id=account_id,
+            scope=scope
+        )
+
+
+        return response 
+
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, 
+            detail=f"Internal Server Error processing query: {e}")
+    
+
+
+
+
+@router.get("/accounts/{account_id}/overview")
+
+def get_account_intelligence_overview(
+    account_id: str, 
+    report_date: Optional[date] = None
+):
+    """
+    Get Intelligence Overview For a given Account
+
+    Adds more metrics from Account Engagement Daily 
+
+    Returns overview per account ID
+    """
+
+    data = get_account_intelligence(
+        account_id=account_id,
+        scope='overview',
+        report_date=report_date
+    )
+
+
+    extra_details_list = get_extra_account_details(target_account_id=account_id)
+
+    extra_details = extra_details_list[0]
+
+
+    data.setdefault("overview", {}).update(extra_details)
+
+    return data 
+
+
+    
+
+
+
+
+
+@router.get(
+    "/accounts/{account_id}/insights", 
+    
+    response_model=List[Insight],
+    response_model_by_alias=False
+)
+
+
+def get_account_intelligence_insights(
+    account_id: str, 
+    report_date: Optional[date] = None
+):
+    """
+    Get Insights For a given Account
+
+    Returns insights per account ID
+    """
+
+    return get_account_intelligence(
+        account_id=account_id,
+        scope='insights',
+        report_date=report_date
+    )
+
+
+
+
+
+@router.get(
+    "/accounts/{account_id}/recommendations",
+            
+    response_model=List[Recommendation],
+    response_model_by_alias=False  
+)
+
+def get_account_intelligence_recommendations(
+    account_id: str, 
+    report_date: Optional[date] = None
+):
+    """
+    Get Recommendations For a given Account
+
+    Returns recommendations per account ID
+    """
+    
+    return get_account_intelligence(
+        account_id=account_id,
+        scope='recommendations',
+        report_date=report_date
+    )
+
+
+
+
+
+@router.get("/accounts/{account_id}/contacts")
+
+def get_contacts_for_account(
+    account_id: str,
+    limit: Optional[int] = None,
+    sort_by: SortOption = SortOption.ALPHA,
+    direction: SortDirection = SortDirection.DESC,
+
+):
+    """
+    Get Contacts For a given Account
+
+    Returns contacts per account ID
+    """
+    
+    contacts = get_contacts(
+        account_id=account_id,
+        limit=limit,
+        sort_by=sort_by
+    )
+
+    return contacts
+            
+
+
+
+@router.get("/accounts/{account_id}/opportunities")
+
+def get_opportunities_for_account(
+    account_id: str,
+    sort_by: SortOption = SortOption.DATE,
+    time_range: TimeRange = TimeRange.ALL
+
+):
+    """
+    Get Opportunities For a given Account
+
+    Returns opportunities per account ID
+    """
+    
+    opportunities = get_opportunities(
+        sort_by=sort_by,
+        account_id=account_id,
+        time_range=time_range
+    )
+
+    return opportunities
+
+
+
+
+
+@router.get("/accounts/{account_id}/transactions")
+
+def get_transactions_for_account(
+    account_id: str,
+    limit: Optional[int] = None,
+    sort_by: SortOption = SortOption.DATE,
+    time_range: TimeRange = TimeRange.ALL
+
+):
+    """
+    Get Transactions For a given Account
+
+    Returns transactions per account ID
+    """
+    
+    transactions = get_transactions(
+        sort_by=sort_by,
+        limit=limit,
+        account_id=account_id,
+        time_range=time_range
+    )
+
+    return transactions
