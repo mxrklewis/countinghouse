@@ -1,0 +1,397 @@
+# =====================================================================================
+# REVENUE INTELLIGENCE ENGINE - CONFIGURATION
+# =====================================================================================
+# Version: 1.0.0
+# Last Updated: 2025-12-20
+# Owner: Revenue Operations
+#
+# Configuration for actionable insights, recommendations, and alerts
+# =====================================================================================
+
+# -------------------------------------------------------------------------------------
+# ALERT SEVERITY LEVELS
+# -------------------------------------------------------------------------------------
+alert_severity:
+  critical:
+    threshold: 90  # Composite risk score >= 90
+    response_time_hours: 4
+    escalation_level: 'executive'
+    
+  high:
+    threshold: 70
+    response_time_hours: 24
+    escalation_level: 'manager'
+    
+  medium:
+    threshold: 50
+    response_time_hours: 72
+    escalation_level: 'team'
+    
+  low:
+    threshold: 0
+    response_time_hours: 168  # 1 week
+    escalation_level: 'automated'
+
+# -------------------------------------------------------------------------------------
+# HIGH-VALUE CUSTOMER THRESHOLDS
+# -------------------------------------------------------------------------------------
+high_value_thresholds:
+  enterprise:
+    min_mrr_usd: 5000
+    min_lifetime_value_usd: 50000
+    priority_multiplier: 3.0
+    
+  mid_market:
+    min_mrr_usd: 1000
+    min_lifetime_value_usd: 10000
+    priority_multiplier: 2.0
+    
+  smb:
+    min_mrr_usd: 100
+    min_lifetime_value_usd: 1000
+    priority_multiplier: 1.0
+
+# -------------------------------------------------------------------------------------
+# RECOMMENDATION ENGINE RULES
+# -------------------------------------------------------------------------------------
+recommendation_rules:
+  
+  # High-value churn risk
+  high_value_churn_risk:
+    triggers:
+      - 'is_high_value_customer = true'
+      - 'churn_risk_score >= 70'
+    
+    actions:
+      immediate_outreach:
+        priority: 1
+        response_time_hours: 4
+        suggested_steps:
+          - 'Call customer within 4 hours'
+          - 'Escalate to account executive'
+          - 'Review payment method on file'
+          - 'Offer immediate assistance'
+        
+        impact_calculation: 'mrr_usd * 12'  # Annual revenue at risk
+  
+  # Payment failure intervention
+  payment_failure:
+    triggers:
+      - 'consecutive_payment_failures >= 2'
+    
+    actions:
+      update_payment_method:
+        priority: 2
+        response_time_hours: 24
+        suggested_steps:
+          - 'Send payment update email'
+          - 'Check for expired card'
+          - 'Offer phone support for payment'
+          - 'Consider payment plan if needed'
+        
+        impact_calculation: 'mrr_usd * 12 * 0.8'  # 80% recovery probability
+  
+  # Card expiry intervention
+  card_expiry_soon:
+    triggers:
+      - 'days_until_card_expiry <= 30'
+      - 'days_until_card_expiry > 0'
+    
+    actions:
+      proactive_card_update:
+        priority: 3
+        response_time_hours: 48
+        suggested_steps:
+          - 'Send automated card update reminder'
+          - 'Provide easy update link'
+          - 'Follow up if not updated in 14 days'
+        
+        impact_calculation: 'mrr_usd * 12 * 0.95'  # 95% retention with proactive update
+  
+  # Silent churn intervention
+  silent_churn:
+    triggers:
+      - 'is_silent_churn = true'
+      - 'silent_churn_days_remaining <= 14'
+    
+    actions:
+      win_back_campaign:
+        priority: 2
+        response_time_hours: 24
+        suggested_steps:
+          - 'Personal outreach from account manager'
+          - 'Understand cancellation reason'
+          - 'Offer retention incentive'
+          - 'Schedule demo of new features'
+        
+        impact_calculation: 'mrr_usd * 12 * 0.3'  # 30% win-back rate
+  
+  # Trial conversion
+  trial_conversion_risk:
+    triggers:
+      - 'is_in_trial = true'
+      - 'trial_conversion_risk_score >= 50'
+      - 'days_until_trial_end <= 3'
+    
+    actions:
+      conversion_assist:
+        priority: 3
+        response_time_hours: 12
+        suggested_steps:
+          - 'Schedule conversion call'
+          - 'Offer onboarding assistance'
+          - 'Demo high-value features'
+          - 'Provide setup help'
+        
+        impact_calculation: 'estimated_mrr * 12 * 0.6'  # 60% conversion with help
+  
+  # Upsell opportunity
+  upsell_opportunity:
+    triggers:
+      - 'payment_health_score >= 90'
+      - 'subscription_tenure_days >= 180'
+      - 'revenue_health_score >= 80'
+    
+    actions:
+      expansion_conversation:
+        priority: 4
+        response_time_hours: 168  # 1 week
+        suggested_steps:
+          - 'Review usage patterns'
+          - 'Identify expansion opportunities'
+          - 'Schedule growth discussion'
+          - 'Present higher-tier features'
+        
+        impact_calculation: 'current_mrr_usd * 0.3 * 12'  # 30% upsell potential
+  
+  # Dunning recovery
+  dunning_optimization:
+    triggers:
+      - 'dunning_recovery_rate < 0.5'
+      - 'total_dunning_attempts >= 10'
+    
+    actions:
+      improve_dunning:
+        priority: 5
+        response_time_hours: 336  # 2 weeks
+        suggested_steps:
+          - 'Analyze failure codes'
+          - 'Optimize email timing'
+          - 'Add SMS notifications'
+          - 'Improve payment UX'
+        
+        impact_calculation: 'avg_failed_amount * 0.2 * monthly_failures'  # 20% improvement
+
+# -------------------------------------------------------------------------------------
+# INSIGHT GENERATION RULES
+# -------------------------------------------------------------------------------------
+insight_templates:
+  
+  high_churn_risk:
+    template: "{customer_name} (${mrr_usd}/mo) shows {churn_score:.0f}% churn risk due to {primary_reason}. Risk of losing ${annual_revenue:.0f} in annual revenue."
+    severity: 'critical'
+    
+  payment_pattern_degrading:
+    template: "Payment success rate dropped from {previous_rate:.1f}% to {current_rate:.1f}% over the past {days} days. {failed_count} recent failures."
+    severity: 'high'
+    
+  silent_churn_window:
+    template: "{customer_name} canceled and has {days_remaining} days left. Last chance to win back ${mrr_usd:.0f}/mo MRR."
+    severity: 'high'
+    
+  trial_conversion_urgency:
+    template: "Trial ending in {days_until_end} days with {risk_score:.0f}% conversion risk. No payment method on file."
+    severity: 'medium'
+    
+  upsell_ready:
+    template: "{customer_name} is a healthy customer ({health_score:.0f}/100) with {tenure_months} months tenure. Upsell potential: ${upsell_potential:.0f}/mo."
+    severity: 'low'
+    
+  card_expiry_warning:
+    template: "Card expires in {days_until_expiry} days for {customer_name} (${mrr_usd}/mo). Proactive update needed."
+    severity: 'medium'
+    
+  mrr_growth:
+    template: "MRR grew {growth_pct:.1f}% ({growth_amount_usd:.0f}) this {period}. {new_customer_count} new customers, {churned_count} churned."
+    severity: 'info'
+    
+  cohort_retention_drop:
+    template: "{cohort_month} cohort retention dropped to {retention_rate:.1f}% (expected {expected_rate:.1f}%). Investigate onboarding quality."
+    severity: 'high'
+
+# -------------------------------------------------------------------------------------
+# ANOMALY DETECTION THRESHOLDS
+# -------------------------------------------------------------------------------------
+anomaly_detection:
+  
+  mrr_change:
+    weekly_threshold_pct: 10  # Alert if MRR changes > 10% week-over-week
+    monthly_threshold_pct: 20
+    
+  churn_spike:
+    threshold_multiplier: 2.0  # Alert if churn is 2x normal rate
+    lookback_days: 30
+    
+  payment_failure_spike:
+    threshold_multiplier: 1.5  # Alert if failures 1.5x normal
+    lookback_days: 7
+    
+  dunning_effectiveness_drop:
+    threshold_pct: 20  # Alert if recovery rate drops > 20 percentage points
+    lookback_days: 30
+
+# -------------------------------------------------------------------------------------
+# IMPACT SCORING
+# -------------------------------------------------------------------------------------
+impact_scoring:
+  
+  # Revenue impact calculation
+  revenue_impact:
+    immediate: 'mrr_usd * 1'  # This month's revenue
+    short_term: 'mrr_usd * 3'  # Next 3 months
+    long_term: 'mrr_usd * 12'  # Annual revenue
+    
+  # Probability adjustments
+  probability_multipliers:
+    churn_critical: 0.9  # 90% probability
+    churn_high: 0.7
+    churn_medium: 0.5
+    upsell: 0.3
+    win_back: 0.25
+    trial_conversion: 0.6
+    
+  # Customer segment multipliers
+  segment_multipliers:
+    enterprise: 3.0
+    mid_market: 2.0
+    smb: 1.0
+
+# -------------------------------------------------------------------------------------
+# EXECUTIVE SUMMARY CONFIGURATION
+# -------------------------------------------------------------------------------------
+executive_summary:
+  
+  # Include in summary if true
+  include_sections:
+    mrr_overview: true
+    churn_summary: true
+    growth_opportunities: true
+    payment_health: true
+    key_actions: true
+    
+  # Thresholds for "notable" mentions
+  notable_thresholds:
+    mrr_change_pct: 5
+    churn_count: 3
+    high_value_at_risk: 1
+    trial_conversion_count: 5
+    
+  # Summary style
+  style:
+    tone: 'executive'  # executive, technical, detailed
+    max_length_words: 150
+    include_metrics: true
+    include_trends: true
+
+# -------------------------------------------------------------------------------------
+# DASHBOARD CONFIGURATION
+# -------------------------------------------------------------------------------------
+dashboard_widgets:
+  
+  critical_alerts:
+    max_items: 10
+    sort_by: 'impact_score_desc'
+    
+  churn_risk_customers:
+    max_items: 20
+    sort_by: 'churn_risk_score_desc'
+    
+  growth_opportunities:
+    max_items: 15
+    sort_by: 'upsell_potential_desc'
+    
+  payment_health:
+    include_charts: true
+    show_trends: true
+    
+  forecasting:
+    horizon_days: 30
+    confidence_interval: 0.95
+
+# -------------------------------------------------------------------------------------
+# NOTIFICATION CONFIGURATION
+# -------------------------------------------------------------------------------------
+notifications:
+  
+  channels:
+    email:
+      enabled: true
+      critical_recipients: ['ceo@company.com', 'cfo@company.com']
+      high_recipients: ['vp-sales@company.com', 'revenue-ops@company.com']
+      
+    slack:
+      enabled: true
+      critical_channel: '#revenue-critical-alerts'
+      high_channel: '#revenue-alerts'
+      
+    webhook:
+      enabled: true
+      url: 'https://api.company.com/webhooks/revenue-intelligence'
+  
+  # Digest schedule
+  digest:
+    daily:
+      enabled: true
+      time_utc: '08:00'
+      recipients: ['revenue-ops@company.com']
+      
+    weekly:
+      enabled: true
+      day: 'monday'
+      time_utc: '09:00'
+      recipients: ['exec-team@company.com']
+
+# -------------------------------------------------------------------------------------
+# TREND ANALYSIS
+# -------------------------------------------------------------------------------------
+trend_analysis:
+  
+  # Time windows for comparison
+  comparison_windows:
+    wow: 7   # Week-over-week
+    mom: 30  # Month-over-month
+    qoq: 90  # Quarter-over-quarter
+    
+  # Metrics to track trends
+  tracked_metrics:
+    - 'total_mrr_usd'
+    - 'avg_churn_risk_score'
+    - 'payment_success_rate'
+    - 'customer_count'
+    - 'avg_ltv_usd'
+    
+  # Significance thresholds
+  significant_change_pct: 5  # Changes > 5% are "significant"
+
+# -------------------------------------------------------------------------------------
+# NATURAL LANGUAGE GENERATION
+# -------------------------------------------------------------------------------------
+nlg_config:
+  
+  # Formatting preferences
+  currency_format: '${:,.2f}'
+  percentage_format: '{:.1f}%'
+  date_format: '%B %d, %Y'
+  
+  # Tone adjustments by severity
+  tone_by_severity:
+    critical: 'urgent'
+    high: 'concerned'
+    medium: 'informative'
+    low: 'positive'
+    
+  # Vocabulary preferences
+  prefer_terms:
+    customer: 'customer'  # vs 'account', 'client'
+    revenue: 'revenue'    # vs 'income', 'earnings'
+    risk: 'risk'          # vs 'threat', 'danger'
