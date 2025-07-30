@@ -96,3 +96,96 @@ app.add_middleware(
 
 
 
+# request ID and logging middleware
+@app.middleware("http")
+
+async def add_request_id_and_logging(request: Request, call_next):
+    """
+    Add request ID to all requests and log them.
+    """
+
+    request_id = str(uuid.uuid4())
+    request.state.request_id = request_id
+    
+    # bind request_id to logger context
+    logger_ctx = structlog.contextvars.bind_contextvars(
+        request_id=request_id,
+        method=request.method,
+        path=request.url.path,
+    )
+    
+
+    start_time = time.time()
+    
+    try:
+        response = await call_next(request)
+        process_time = (time.time() - start_time) * 1000  # ms
+        
+        logger.info(
+            "request_completed",
+            status_code=response.status_code,
+            duration_ms=round(process_time, 2)
+        )
+        
+        response.headers["X-Request-ID"] = request_id
+        response.headers["X-Process-Time"] = str(round(process_time, 2))
+        
+        return response
+    
+    except Exception as e:
+        logger.error(
+            "request_failed",
+            error=str(e),
+            exc_info=True
+        )
+        raise
+
+
+
+
+# exception handlers
+@app.exception_handler(Exception)
+
+async def global_exception_handler(request: Request, exc: Exception):
+    """
+    Global exception handler.
+    """
+
+    logger.error(
+        "unhandled_exception",
+        error=str(exc),
+        path=request.url.path,
+        exc_info=True
+    )
+    
+    return JSONResponse(
+        status_code=500,
+        content={
+            "error": "Internal server error",
+            "request_id": getattr(request.state, "request_id", None)
+        }
+    )
+
+
+
+
+# include API routers
+app.include_router(operations.router, prefix="/operations", tags=["Operations Engine"])
+app.include_router(intelligence.router, prefix="/intelligence", tags=["Intelligence Engine"])
+app.include_router(accounts.router, tags=["Reporting: Accounts"])
+app.include_router(opportunities.router, tags=["Reporting: Opportunities"])
+app.include_router(revenue.router, tags=["Reporting: Revenue"])
+
+
+
+@app.get("/")
+
+def root():
+    """ Root endpoint. """
+    
+    return {
+        "name": settings.APP_NAME,
+        "version": "1.0.0",
+        "docs": "/docs",
+        "health": "/health"
+    }
