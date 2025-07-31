@@ -20,3 +20,27 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 
 
+# copy requirements first (for layer caching)
+COPY requirements.txt .
+
+# install Python dependencies
+RUN pip install --no-cache-dir -r requirements.txt
+
+# copy application code
+COPY . .
+
+
+
+
+# create non-root user (called processor here - you can change name)
+RUN useradd -m -u 1000 processor && chown -R processor:processor /app
+USER processor
+
+
+# expose port
+EXPOSE 8000
+
+
+
+# Start the app on port 8000 IN CONTAINER (not 8001)
+CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
