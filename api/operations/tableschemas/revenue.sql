@@ -340,3 +340,158 @@ CREATE TRIGGER trg_churn_risk_daily_updated_at
     FOR EACH ROW
     EXECUTE FUNCTION update_updated_at_column();
 
+CREATE TRIGGER trg_payment_health_daily_updated_at
+    BEFORE UPDATE ON payment_health_daily
+    FOR EACH ROW
+    EXECUTE FUNCTION update_updated_at_column();
+
+
+-- =====================================================================================
+-- HELPFUL VIEWS
+-- =====================================================================================
+
+-- Latest revenue health for all customers
+CREATE OR REPLACE VIEW v_latest_revenue_health AS
+SELECT rhd.*
+FROM revenue_health_daily rhd
+INNER JOIN (
+    SELECT customer_id, MAX(calculation_date) as latest_date
+    FROM revenue_health_daily
+    GROUP BY customer_id
+) latest ON rhd.customer_id = latest.customer_id 
+         AND rhd.calculation_date = latest.latest_date;
+
+COMMENT ON VIEW v_latest_revenue_health IS 
+'Latest revenue health metrics for all customers';
+
+
+-- High-risk customers (combines churn risk + revenue health)
+CREATE OR REPLACE VIEW v_high_risk_customers AS
+SELECT 
+    crd.customer_id,
+    crd.calculation_date,
+    crd.churn_risk_score,
+    crd.churn_risk_classification,
+    crd.is_high_value_customer,
+    crd.mrr_usd,
+    crd.lifetime_value_usd,
+    crd.consecutive_payment_failures,
+    crd.is_silent_churn,
+    crd.silent_churn_days_remaining,
+    rhd.revenue_health_score,
+    rhd.has_active_subscription
+FROM churn_risk_daily crd
+LEFT JOIN revenue_health_daily rhd 
+    ON crd.customer_id = rhd.customer_id 
+    AND crd.calculation_date = rhd.calculation_date
+WHERE crd.churn_risk_classification IN ('high', 'critical')
+  AND crd.calculation_date = CURRENT_DATE
+ORDER BY 
+    crd.is_high_value_customer DESC,
+    crd.mrr_usd DESC,
+    crd.churn_risk_score DESC;
+
+COMMENT ON VIEW v_high_risk_customers IS 
+'Customers at high or critical churn risk with their key metrics';
+
+
+-- =====================================================================================
+-- SAMPLE QUERIES
+-- =====================================================================================
+
+-- Query 1: Top 10 customers by MRR
+/*
+SELECT 
+    customer_id,
+    current_mrr_usd,
+    current_arr_usd,
+    revenue_health_score,
+    has_active_subscription
+FROM revenue_health_daily
+WHERE calculation_date = CURRENT_DATE
+  AND has_active_subscription = TRUE
+ORDER BY current_mrr_usd DESC
+LIMIT 10;
+*/
+
+-- Query 2: Silent churn alerts
+/*
+SELECT 
+    customer_id,
+    mrr_usd,
+    silent_churn_days_remaining,
+    has_cancellation_pending,
+    days_until_cancellation
+FROM churn_risk_daily
+WHERE is_silent_churn = TRUE
+  AND calculation_date = CURRENT_DATE
+  AND silent_churn_days_remaining <= 7
+ORDER BY silent_churn_days_remaining ASC;
+*/
+
+-- Query 3: Payment health summary
+/*
+SELECT 
+    payment_health_classification,
+    COUNT(*) as customer_count,
+    AVG(payment_health_score) as avg_score,
+    AVG(payment_success_rate_lifetime) as avg_success_rate
+FROM payment_health_daily
+WHERE calculation_date = CURRENT_DATE
+GROUP BY payment_health_classification
+ORDER BY avg_score DESC;
+*/
+
+
+-- =====================================================================================
+-- VERIFICATION QUERIES
+-- =====================================================================================
+-- Run these after creating tables to verify everything is correct
+
+-- Verify all tables exist
+/*
+SELECT table_name, table_type
+FROM information_schema.tables
+WHERE table_schema = 'public'
+  AND table_name IN ('revenue_health_daily', 'churn_risk_daily', 'payment_health_daily')
+ORDER BY table_name;
+*/
+
+-- Verify all indexes exist
+/*
+SELECT 
+    tablename,
+    indexname,
+    indexdef
+FROM pg_indexes
+WHERE schemaname = 'public'
+  AND tablename IN ('revenue_health_daily', 'churn_risk_daily', 'payment_health_daily')
+ORDER BY tablename, indexname;
+*/
+
+-- Verify column types (confirm UUID and TIMESTAMPTZ)
+/*
+SELECT 
+    table_name,
+    column_name,
+    data_type,
+    is_nullable
+FROM information_schema.columns
+WHERE table_schema = 'public'
+  AND table_name IN ('revenue_health_daily', 'churn_risk_daily', 'payment_health_daily')
+  AND (data_type = 'uuid' OR data_type = 'timestamp with time zone')
+ORDER BY table_name, ordinal_position;
+*/
+
+
+-- =====================================================================================
+-- DONE!
+-- =====================================================================================
+-- All tables created with:
+-- ✅ ALL IDs as UUID
+-- ✅ ALL timestamps as TIMESTAMPTZ
+-- ✅ Proper indexes (including partial indexes)
+-- ✅ Automatic timestamp triggers
+-- ✅ Check constraints for data integrity
+-- ✅ Helpful views for common queries
+-- =====================================================================================
