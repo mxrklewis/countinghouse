@@ -1,0 +1,74 @@
+# =====================================================================================
+# base config: shared defaults. other yaml files are merged on top of this one.
+# =====================================================================================
+
+reporting_currency: USD
+timezone: UTC
+
+fx:
+  # usd per 1 unit. ONLY used when neither a settled balance transaction nor an fx_rates row exists.
+  # (good enough for dev + tests; load real rates into fx_rates for production)
+  allow_static_fallback: true
+  static_rates:
+    USD: 1.0
+    EUR: 1.08
+    GBP: 1.27
+    CAD: 0.73
+    AUD: 0.65
+    NZD: 0.60
+    CHF: 1.12
+    SEK: 0.095
+    NOK: 0.093
+    DKK: 0.145
+    JPY: 0.0067
+    INR: 0.012
+    BRL: 0.18
+    MXN: 0.055
+    SGD: 0.74
+    HKD: 0.128
+    ZAR: 0.054
+    KES: 0.0077
+    NGN: 0.00066
+
+
+ingestion:
+  page_size: 100                   # stripe max per page
+  chunk_size: 500                  # rows per db transaction
+  objects: [customers, subscriptions, invoices, charges]   # order matters
+  full_refresh: [customers, subscriptions]                 # small tables, can change anywhere in history
+  lookback_days:                   # incremental objects re-read this far back on every run
+    charges: 14
+    invoices: 45
+  overlap_seconds: 3600
+  use_events: true                 # also re-fetch OLDER objects that changed (refunds, disputes, late payments)
+  events_lookback_days: 29         # stripe only keeps events for 30 days
+  backfill_from: null              # 'YYYY-MM-DD' to limit the first full run
+  expand_balance_transaction: true # real settled amount + fees on charges
+  metadata_keys: []                # customer metadata keys to keep, everything else is dropped
+
+
+accounts:
+  mode: domain                     # domain | metadata | none
+  metadata_key: account_id         # used when mode = metadata (falls back to domain)
+  free_email_domains:
+    - gmail.com
+    - googlemail.com
+    - yahoo.com
+    - outlook.com
+    - hotmail.com
+    - live.com
+    - icloud.com
+    - me.com
+    - aol.com
+    - proton.me
+    - protonmail.com
+    - gmx.com
+    - mail.com
+    - yandex.com
+    - zoho.com
+
+
+pipeline:
+  retries: 2
+  retry_delay_seconds: 30
+  retention_days: 400              # customer level snapshot rows older than this are pruned
