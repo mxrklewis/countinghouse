@@ -1,0 +1,72 @@
+# =====================================================================================
+# portfolio insights: same rule format, evaluated on portfolio_metrics_daily (+ trend fields)
+# trend fields available: mrr_change_30d_pct, active_customers_change_30d
+# =====================================================================================
+
+portfolio_rules:
+
+  nrr_below_100:
+    severity: high
+    category: retention
+    impact_type: revenue_loss
+    when: ["nrr_30d < 1.0"]
+    message: "Net revenue retention is {nrr_30d_pct:.1f}% (30 day). Existing customers are shrinking revenue faster than they expand it."
+    recommendation: "Split churn from contraction in the MRR movements chart and fix the larger side first."
+
+  grr_low:
+    severity: high
+    category: retention
+    impact_type: revenue_loss
+    when: ["grr_30d < 0.95"]
+    message: "Gross revenue retention is {grr_30d_pct:.1f}% (30 day), below the 95% line most subscription businesses aim for."
+    recommendation: "Review the churn and contraction drivers listed in the churn risk report."
+
+  involuntary_churn_dominant:
+    severity: high
+    category: payment_risk
+    impact_type: revenue_loss
+    when: ["involuntary_churn_share_30d >= 0.4"]
+    message: "{involuntary_churn_share_30d_pct:.0f}% of churned customers left because of failed payments, not by choice."
+    insight: "This is the most recoverable kind of churn."
+    recommendation: "Tune retries, card-updater and dunning emails before spending on retention offers."
+
+  expiring_cards_exposure:
+    severity: medium
+    category: payment_risk
+    impact_type: revenue_retention
+    when: ["expiring_card_mrr_30d_usd >= 0.05 * mrr_usd", "mrr_usd > 0"]
+    message: "${expiring_card_mrr_30d_usd:,.0f}/mo of MRR is on cards expiring in the next 30 days ({expiring_card_pct:.1f}% of MRR)."
+    recommendation: "Run a card-update campaign now. Expiry is predictable churn."
+
+  revenue_concentration:
+    severity: medium
+    category: concentration
+    impact_type: revenue_loss
+    when: ["top10_mrr_share >= 0.5"]
+    message: "The top 10 customers make up {top10_mrr_share_pct:.0f}% of MRR."
+    insight: "Losing one or two of them would move the whole business."
+    recommendation: "Add account-level monitoring for these customers and diversify new business."
+
+  payment_success_low:
+    severity: high
+    category: payment_risk
+    impact_type: revenue_loss
+    when: ["payment_success_rate_30d < 0.9"]
+    message: "Payment success rate is {payment_success_rate_30d_pct:.1f}% over 30 days."
+    recommendation: "Break failures down by decline reason and card country in the payment health report."
+
+  dispute_rate_high:
+    severity: high
+    category: disputes
+    impact_type: revenue_loss
+    when: ["dispute_rate_90d >= 0.01"]
+    message: "Dispute rate is {dispute_rate_90d_pct:.2f}% of payments (90 day). Card networks start to warn near 0.75-1%."
+    recommendation: "Review the disputed customers and tighten your evidence process."
+
+  mrr_growth_positive:
+    severity: info
+    category: growth
+    impact_type: revenue_expansion
+    when: ["mrr_change_30d_pct >= 0.05"]
+    message: "MRR grew {mrr_change_30d_pct_display:.1f}% over the last 30 days."
+    recommendation: "Check which cohort and plan drove it and double down."

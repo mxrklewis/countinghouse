@@ -1,0 +1,108 @@
+# =====================================================================================
+# metrics config: every threshold / weight used by the snapshot + scoring layers
+# =====================================================================================
+
+windows:
+  short_days: 30
+  medium_days: 90
+
+mrr:
+  statuses: [active, past_due]     # subscription statuses that count towards mrr
+
+history:
+  min_tenure_days: 30
+  min_transactions: 3
+
+payments:
+  attempt_statuses: [succeeded, failed]
+  soft_decline_reasons: [insufficient_funds, generic_decline, processing_error, try_again_later, issuer_not_available, card_velocity_exceeded, withdrawal_count_limit_exceeded, do_not_honor, call_issuer]
+  hard_decline_reasons: [stolen_card, lost_card, pickup_card, fraudulent, expired_card, incorrect_number, invalid_account, restricted_card, card_not_supported, merchant_blacklist]
+
+cards:
+  expiry_bands:                    # first band whose max_days >= days_until_expiry wins
+    - {max_days: 0,  score: 100}   # already expired
+    - {max_days: 15, score: 80}
+    - {max_days: 30, score: 55}
+    - {max_days: 60, score: 25}
+
+risk:
+  per_consecutive_failure: 25
+  per_failed_30d: 8
+  recent_failure_days: 7
+  recent_failure_bonus: 15
+  cancellation_pending_score: 70
+  cancellation_imminent_days: 14
+  cancellation_imminent_score: 90
+  status_scores: {past_due: 80, unpaid: 100, paused: 45, incomplete: 60}
+  dunning:
+    per_overdue_invoice: 25
+    per_overdue_day: 1.5
+    overdue_day_cap: 30
+    per_attempt: 5
+  silent_churn:
+    period_multiplier: 1.5         # no successful payment for 1.5x the billing period
+    min_days: 45
+    score: 75
+  weights:
+    payment_failure: 0.28
+    card_expiry: 0.12
+    cancellation: 0.22
+    subscription_status: 0.13
+    dunning: 0.13
+    silent: 0.12
+  max_floor_factor: 0.8            # composite is never below 80% of the single worst component
+  classes:
+    - {min: 75, label: critical}
+    - {min: 50, label: high}
+    - {min: 25, label: medium}
+    - {min: 0,  label: low}
+
+high_value:
+  percentile: 0.9                  # top 10% of active mrr...
+  min_mrr_usd: 100                 # ...but never below this floor
+
+payment_health:
+  success_weight_short: 0.6
+  success_weight_lifetime: 0.4
+  neutral_score_without_attempts: 70
+  per_consecutive_failure_penalty: 15
+  max_consecutive_penalty: 45
+  per_overdue_invoice_penalty: 10
+  max_overdue_penalty: 30
+  per_dispute_penalty: 20
+  max_dispute_penalty: 40
+  classes:
+    - {min: 90, label: excellent}
+    - {min: 75, label: good}
+    - {min: 50, label: fair}
+    - {min: 25, label: poor}
+    - {min: 0,  label: critical}
+
+revenue_health:
+  weights: {subscription: 0.40, payment: 0.30, momentum: 0.15, tenure: 0.15}
+  subscription_scores: {active: 100, trialing: 60, past_due: 30, none: 0}
+  momentum_neutral: 60
+  momentum_sensitivity: 100        # score = neutral + momentum * sensitivity
+  tenure_full_days: 365
+  classes:
+    - {min: 75, label: healthy}
+    - {min: 55, label: stable}
+    - {min: 35, label: at_risk}
+    - {min: 0,  label: unhealthy}
+
+account_health:
+  weights: {payment: 0.4, momentum: 0.2, risk: 0.4}
+  classes:
+    - {min: 75, label: healthy}
+    - {min: 55, label: stable}
+    - {min: 35, label: at_risk}
+    - {min: 0,  label: unhealthy}
+
+portfolio:
+  nrr_window_days: 30
+  expiring_card_days: 30
+  top_n_concentration: 10
+  at_risk_classes: [high, critical]
+
+cohorts:
+  max_months: 24
