@@ -1,3 +1,0 @@
-"""
-Docstring for Raw Tables
-"""
