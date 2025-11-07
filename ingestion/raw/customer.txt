@@ -1,8 +1,0 @@
-CUSTOMER
-- id
-- name
-- email
-- phone
-- address
-    - address.city
-    - address.country
