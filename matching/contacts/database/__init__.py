@@ -1,3 +1,0 @@
-"""
-Database Models: Contact Matching
-"""
