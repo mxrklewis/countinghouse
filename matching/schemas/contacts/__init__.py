@@ -1,3 +1,0 @@
-"""
-Contacts Matching API Schemas
-"""
