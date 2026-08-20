@@ -1,37 +1,86 @@
+"""
+Stripe Intel: FastAPI main entrypoint
+"""
+
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 
 from app import __version__
-from app.api.routers import accounts, connections, health, models, operations, reporting
-from app.core.config import get_settings
+from app.api.routers import accounts, connections, operations, reporting
+from app.core.config import settings
 from app.core.logging import configure_logging, get_logger
-from app.db.session import dispose_engine
+from app.db.session import admin_tx, dispose_engine
+
+
+
+log = get_logger('api')
 
 
 @asynccontextmanager
+
 async def lifespan(app: FastAPI):
+    
     configure_logging()
-    get_logger("api").info("startup", version=__version__, env=get_settings().APP_ENV)
+    
+    log.info('startup', 
+            version=__version__, env=settings.APP_ENV
+        )
+    
     yield
+    
     dispose_engine()
 
 
-def create_app() -> FastAPI:
-    s = get_settings()
-    app = FastAPI(title=s.APP_NAME, version=__version__, lifespan=lifespan,
-                  docs_url=None if s.is_production else "/docs", redoc_url=None)
 
-    app.add_middleware(CORSMiddleware, allow_origins=s.cors_origins, allow_methods=["*"], allow_headers=["*"])
-
-    app.include_router(health.router)
-    app.include_router(connections.router)
-    app.include_router(operations.router)
-    app.include_router(reporting.router)
-    app.include_router(models.router)
-    app.include_router(accounts.router)
-    return app
+app = FastAPI(
+        title = settings.APP_NAME, 
+        version = __version__, 
+        lifespan = lifespan,
+        docs_url = None if settings.is_production else '/docs', 
+        redoc_url = None
+    )
 
 
-app = create_app()
+
+app.add_middleware(
+    CORSMiddleware, 
+    allow_origins = settings.cors_origins,  # cors_origin is a function 
+    allow_methods=['*'], 
+    allow_headers=['*']
+)
+
+
+app.include_router(accounts.router, tags=['accounts'])
+app.include_router(connections.router, tags=['connections'])
+app.include_router(operations.router, prefix='/operations', tags=['operations'])
+app.include_router(reporting.router, prefix='/reporting', tags=['reporting'])
+
+
+
+
+@app.get('/health')
+
+def health():
+    return {'status': 'ok'}
+
+
+
+@app.get('/ready')
+
+def ready():
+    try:
+        with admin_tx() as conn:
+            conn.execute(
+                text('SELECT 1')
+            )
+    
+    except Exception:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, 
+            'database unavailable'
+        )
+    
+    return {'status': 'ready'}
