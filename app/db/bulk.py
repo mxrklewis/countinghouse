@@ -1,17 +1,9 @@
 """
-Bulk upserts (psycopg2 execute_values) that understand pandas / numpy values.
-
-    upsert_rows(conn, "charges", rows, conflict_cols=["tenant_id", "stripe_id"])
-    upsert_df(conn, "revenue_health_daily", df, conflict_cols=[...])
-
-Rules:
-  * duplicate conflict keys inside one batch are collapsed (last wins), postgres would reject them
-  * NaN / NaT / pd.NA become NULL, numpy scalars become python scalars
-  * dict / list values are sent as jsonb
+Stripe Intel: Bulk upserts (for postgres) that understand pandas / numpy values.
 """
 
+import json
 import math
-import re
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Iterable, Optional, Sequence
@@ -21,59 +13,60 @@ import pandas as pd
 from psycopg2.extras import Json, execute_values
 from sqlalchemy import Connection
 
-_IDENT = re.compile(r"^[a-z_][a-z0-9_]*$")
 
 
-def _ident(name: str) -> str:
-    if not _IDENT.match(name):
-        raise ValueError(f"unsafe sql identifier: {name!r}")
-    return f'"{name}"'
+def serialize(o):
+    """
+    Recursively convert objects to JSON-serializable types
+    """ 
+    if isinstance(o, dict):
+        return {k: serialize(v) for k, v in o.items()}   
+    if isinstance(o, (list, tuple)):
+        return [serialize(v) for v in o]
+    if isinstance(o, np.generic):
+        o = o.item() 
+    if isinstance(o, float) and not math.isfinite(o):
+        return None
+    if isinstance(o, (datetime, date)):   # pd.Timestamp is a datetime too
+        return o.isoformat()
+    if isinstance(o, Decimal):
+        return float(o)
+    
+    return o
+
+
+
+def json_dumps(obj: Any) -> str:
+    """
+    Convert a Python object to a JSON string.
+    """
+    return json.dumps(
+        serialize(obj), 
+        default=str
+    )
+
+
 
 
 def clean_value(v: Any) -> Any:
+    """
+    Clean a single value (handles Numpy, Pandas) for insertion into the database.
+    """
     if v is None or v is pd.NaT or v is pd.NA:
         return None
-
+    
     if isinstance(v, (dict, list)):
-        return Json(v, dumps=_json_dumps)
-
+        return Json(v, dumps=json_dumps)
     if isinstance(v, np.generic):
-        v = v.item()
-
-    if isinstance(v, float) and (math.isnan(v) or math.isinf(v)):
+        v = v.item() 
+    if isinstance(v, float) and not math.isfinite(v):
         return None
-
     if isinstance(v, pd.Timestamp):
         return v.to_pydatetime()
-
-    if isinstance(v, (datetime, date, Decimal, str, bool, int, float, bytes)):
-        return v
-
+    
     return v
 
 
-def _json_dumps(obj: Any) -> str:
-    import json
-
-    def default(o):
-        if isinstance(o, (np.generic,)):
-            return o.item()
-        if isinstance(o, (datetime, date, pd.Timestamp)):
-            return o.isoformat()
-        if isinstance(o, Decimal):
-            return float(o)
-        return str(o)
-
-    def scrub(o):
-        if isinstance(o, float) and (math.isnan(o) or math.isinf(o)):
-            return None
-        if isinstance(o, dict):
-            return {k: scrub(x) for k, x in o.items()}
-        if isinstance(o, (list, tuple)):
-            return [scrub(x) for x in o]
-        return o
-
-    return json.dumps(scrub(obj), default=default)
 
 
 def upsert_rows(
@@ -83,53 +76,76 @@ def upsert_rows(
     conflict_cols: Sequence[str],
     update_cols: Optional[Iterable[str]] = None,
     page_size: int = 1000,
-) -> int:
-    """insert rows, update `update_cols` on conflict (default: every non-key column)."""
 
+) -> int:
+      
+    """
+    Insert rows
+    
+    on conflict update `update_cols` (default: every non-key column)
+    Returns rows written.
+    """
+    
     if not rows:
         return 0
-
-    cols = list(rows[0].keys())
-    key_cols = list(conflict_cols)
-
-    # collapse duplicates inside the batch
-    deduped: dict[tuple, dict] = {}
-    for r in rows:
-        deduped[tuple(r.get(c) for c in key_cols)] = r
-    batch = list(deduped.values())
-
-    update = list(update_cols) if update_cols is not None else [c for c in cols if c not in key_cols]
-
-    col_sql = ", ".join(_ident(c) for c in cols)
-    conflict_sql = ", ".join(_ident(c) for c in key_cols)
-
-    if update:
-        set_sql = ", ".join(f"{_ident(c)} = EXCLUDED.{_ident(c)}" for c in update)
-        action = f"DO UPDATE SET {set_sql}"
+    
+    quote = conn.dialect.identifier_preparer.quote  # makes a table or column name safe to put in SQL
+    
+    
+    columns = list(rows[0])
+    keys = list(conflict_cols)
+    updates = list(update_cols) if update_cols is not None else [c for c in columns if c not in keys]
+    
+    unique_rows = list({tuple(r.get(k) for k in keys): r for r in rows}.values())     # last row wins for duplicate keys
+    
+    
+    if updates:
+        on_conflict = 'DO UPDATE SET ' + ', '.join(f'{quote(c)} = EXCLUDED.{quote(c)}' for c in updates)
+    
     else:
-        action = "DO NOTHING"
+        on_conflict = 'DO NOTHING'
+    
+    
+    sql = (
+        f"INSERT INTO {quote(table)} ({', '.join(quote(c) for c in columns)}) VALUES %s "
+        f"ON CONFLICT ({', '.join(quote(k) for k in keys)}) {on_conflict}"
+    )
+    
+    values = [
+        tuple(clean_value(r.get(c)) for c in columns) 
+        for r in unique_rows
+    ]
+    
+    
+    with conn.connection.cursor() as cursor:
+        execute_values(
+            cursor, sql, 
+            values, 
+            page_size=page_size
+        )
+    
+    return len(unique_rows)
 
-    sql = f"INSERT INTO {_ident(table)} ({col_sql}) VALUES %s ON CONFLICT ({conflict_sql}) {action}"
 
-    values = [tuple(clean_value(r.get(c)) for c in cols) for r in batch]
 
-    cur = conn.connection.cursor()
-    try:
-        execute_values(cur, sql, values, page_size=page_size)
-    finally:
-        cur.close()
-
-    return len(batch)
 
 
 def upsert_df(
-    conn: Connection,
+    conn: Connection, 
     table: str,
     df: pd.DataFrame,
     conflict_cols: Sequence[str],
     update_cols: Optional[Iterable[str]] = None,
     page_size: int = 1000,
+
 ) -> int:
+    
     if df is None or df.empty:
         return 0
-    return upsert_rows(conn, table, df.to_dict("records"), conflict_cols, update_cols, page_size)
+    
+    return upsert_rows(conn, table, 
+        df.to_dict('records'), 
+        conflict_cols, 
+        update_cols, 
+        page_size
+    )
