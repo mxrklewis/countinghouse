@@ -1,20 +1,25 @@
 """
-Serve the schedules:   python -m stripe_intel.orchestration.serve
+Serve the schedules:   python -m app.orchestration.serve
 
-daily        03:00 UTC  every tenant: ingest -> accounts -> snapshots -> alerts
-retrain      Sunday 04:00 UTC is left to you: add a train_flow deployment per tenant when you have history
+daily   03:00 UTC every day      
+every tenant: ingest -> accounts -> snapshots -> alerts
 """
 
 from prefect import serve
 
 from app.core.logging import configure_logging
-from app.orchestration.flows import all_tenants_daily_flow
+from app.orchestration.flows import master_daily_flow
 
 
-def main() -> None:
+def main():
     configure_logging()
-    serve(all_tenants_daily_flow.to_deployment(name="daily-all-tenants", cron="0 3 * * *"))
+    serve(
+        master_daily_flow.to_deployment(
+            name='master-daily', 
+            cron='0 3 * * *'
+        )
+    )
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()
