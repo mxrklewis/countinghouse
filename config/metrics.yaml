@@ -2,10 +2,6 @@
 # metrics config: every threshold / weight used by the snapshot + scoring layers
 # =====================================================================================
 
-windows:
-  short_days: 30
-  medium_days: 90
-
 mrr:
   statuses: [active, past_due]     # subscription statuses that count towards mrr
 
@@ -20,7 +16,7 @@ payments:
 
 cards:
   expiry_bands:                    # first band whose max_days >= days_until_expiry wins
-    - {max_days: 0,  score: 100}   # already expired
+    - {max_days: -1, score: 100}   # already expired (a card that expires today still works today)
     - {max_days: 15, score: 80}
     - {max_days: 30, score: 55}
     - {max_days: 60, score: 25}
@@ -101,7 +97,7 @@ account_health:
 portfolio:
   nrr_window_days: 30
   expiring_card_days: 30
-  top_n_concentration: 10
+  top_n_concentration: 10        # how many of the biggest customers count towards the concentration share (stored column is still named top10_mrr_share)
   at_risk_classes: [high, critical]
 
 cohorts:
