@@ -44,7 +44,6 @@ services:
     # restart: unless-stopped  - might crash if overwhelmed in dev
 
 
-
 networks:
   # Internal network for matching engine
   network:                
