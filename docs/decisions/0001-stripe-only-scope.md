@@ -1,21 +1,22 @@
 # ADR-0001: Stripe-only scope
 
 - Status: Accepted
+- Date: 2026-10-27
 
 ## Context
-The previous system combined a CRM (HubSpot deals, emails, contacts, companies) with Stripe. Most tables, flows and matching
-work existed only to connect the two. The value the team liked most was the Stripe revenue/payment reporting.
+The old system combined a CRM (HubSpot deals, emails, contacts, companies) with Stripe. Most of the tables, flows and matching code
+existed only to connect the two. The part the team valued most was the Stripe revenue and payment reporting.
 
 ## Decision
-The service does one job: Stripe data in, revenue / payment / churn intelligence out. All CRM ingestion, deal and email logic, and
-CRM matching were removed. Company-level reporting is kept through *accounts* derived from Stripe (ADR-0008).
+The service does one job: Stripe data in, revenue, payment and churn numbers out. All CRM ingestion, deal and email logic, and CRM matching
+were removed. Company-level reporting survives as *accounts*, worked out from Stripe (ADR-0008).
 
 ## Consequences
-+ Far smaller surface area; every table and flow serves the one job.
++ A much smaller surface: every table and flow serves the one job.
 + No cross-system identity problem to solve before producing a number.
-- No deal-stage or engagement signals; churn relies on payment and subscription behaviour only.
-- A customer who wants CRM context must get it through an add-on (see ADR-0008, push integrations).
+- No deal-stage or engagement signals. Churn risk relies on payment and subscription behaviour only.
+- A customer who wants CRM context has to get it through an add-on (see ADR-0008).
 
 ## Alternatives considered
-- *Stripe + CRM*: richer, but most of the cost is matching, and CRM-to-Stripe connectors already exist; none of them produce churn or payment-health analytics, which is the gap this product fills.
-- *Stripe + minimal CRM (companies/accounts only)*: deferred. Accounts are derived from Stripe instead, and the layer is optional.
+- *Stripe plus a CRM*: richer, but most of the cost is matching. CRM-to-Stripe connectors already exist; none of them produce churn or payment-health numbers, which is the gap this product fills.
+- *Stripe plus a minimal CRM (companies only)*: put off. Accounts are worked out from Stripe instead, and that layer is optional.
