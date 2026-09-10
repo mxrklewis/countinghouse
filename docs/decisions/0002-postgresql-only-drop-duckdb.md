@@ -1,19 +1,20 @@
 # ADR-0002: PostgreSQL only (drop DuckDB)
 
 - Status: Accepted
+- Date: 2026-10-27
 
 ## Context
-DuckDB was used behind an HTTP client for matching and for DuckDB-dialect SQL (ATTACH, macros) during ingestion. That meant two
-engines, a service to run, and SQL that could not run in production Postgres.
+DuckDB sat behind an HTTP client, used for matching and for DuckDB-style SQL (ATTACH, macros) during ingestion. That meant two engines,
+an extra service to run, and SQL that could not run on the production Postgres.
 
 ## Decision
-Postgres is the only datastore. The flow is: ingest to Postgres, load into memory with pandas, calculate, write back (ADR-0003).
+Postgres is the only datastore. The flow is: ingest into Postgres, load into memory with pandas (the Business History), calculate, write back (ADR-0003).
 
 ## Consequences
-+ One engine to operate, back up and secure; row level security applies everywhere.
-+ Simple local setup (one container).
-- No DuckDB-style in-database analytics; heavy calculations run in Python memory (acceptable at the target scale, see ADR-0003).
++ One engine to run, back up and secure. Row level security applies everywhere.
++ A simple local setup: one container.
+- No in-database analytics. Heavy calculations run in Python memory, which is fine at the target size (see ADR-0003).
 
 ## Alternatives considered
-- *Keep DuckDB for analytics*: faster ad-hoc scans, but a second system and duplicated schemas.
-- *Postgres-side SQL for every metric*: rejected, point-in-time reconstruction and scoring are much easier to write and test in pandas.
+- *Keep DuckDB for analytics*: faster ad-hoc scans, but a second system and two copies of the schema.
+- *Write every metric as Postgres SQL*: turned down. Rebuilding a past day and scoring customers are much easier to write and test in pandas.
