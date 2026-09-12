@@ -1,20 +1,20 @@
-# ADR-0011: Alert rules in yaml with a safe expression evaluator
+# ADR-0011: Alert rules in YAML with a safe expression evaluator
 
-- Status: Accepted
-
+- Status: **Superseded by [ADR-0013](0013-alert-rules-are-plain-python.md)**
+- Date: 2026-10-27
 
 ## Context
-Non-developers should be able to tune alerts, and a rules language must not allow code execution.
+Non-developers should be able to tune alerts, and a rules language must never allow code to run.
 
-## Decision
-Rules live in `config/alerts.yaml` / `insights.yaml`. Conditions are parsed with `ast` and evaluated by an allow-list walker (no `eval`, no calls,
-no attribute access). Nulls make comparisons false. Templates render through a formatter that never raises (`n/a` for missing values). Alerts carry no PII.
+## Decision (no longer in force)
+Rules lived in `config/alerts.yaml` and `config/insights.yaml`. Conditions were parsed with `ast` and evaluated by a walker that only allowed a short list of operations
+(no `eval`, no calls, no attribute access). A missing value made a comparison false. Messages were filled in by a formatter that never failed (`n/a` for missing values).
+Alerts carry no personal data.
 
-## Consequences
-+ Add or tune an alert without a deploy of code.
-+ Injection-safe by construction (tested with hostile expressions).
-- A small expression language to document and maintain; a typo fails at the next alert run (covered by tests that compile all shipped rules).
+## What happened
+In practice nobody outside the development team edited the YAML, and the mini language (parser, evaluator, formatter) cost more than it saved.
+ADR-0013 replaced it with plain Python. The "alerts carry no personal data" rule still holds.
 
-## Alternatives considered
-- *Python rules in code*: flexible but needs a developer and a deploy for every tweak.
+## Alternatives considered at the time
+- *Python rules in code*: flexible, but needs a developer and a deploy for every tweak. This is what ADR-0013 chose.
 - *`eval` with restricted globals*: not safe.
