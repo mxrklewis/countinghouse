@@ -3,31 +3,20 @@
 --   * stripe ids stay as TEXT (debuggable against the dashboard). every row also gets an
 --     internal uuid where it is exposed through the api.
 --   * pii (name / email / phone) is stored encrypted; *_hash columns allow keyed grouping
---   * raw payloads are stored REDACTED (no pii) so transforms can be replayed without the api
 -- =====================================================================================
-
-CREATE TABLE IF NOT EXISTS raw_stripe_objects (
-    tenant_id       UUID NOT NULL,
-    object_type     TEXT NOT NULL,
-    stripe_id       TEXT NOT NULL,
-    payload         JSONB NOT NULL,
-    stripe_created  TIMESTAMPTZ,
-    ingested_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (tenant_id, object_type, stripe_id)
-);
-
 
 CREATE TABLE IF NOT EXISTS accounts (
     tenant_id     UUID NOT NULL,
     id            UUID NOT NULL DEFAULT gen_random_uuid(),
     name          TEXT NOT NULL,
     domain        TEXT,
-    grouping_key  TEXT,                       -- e.g. 'domain:acme.com' | 'meta:org_42'; null for manual
+    grouping_key  TEXT,                       -- e.g. 'domain:acme.com' | 'metadata:org_42'; null for manual
     source        TEXT NOT NULL DEFAULT 'auto' CHECK (source IN ('auto', 'manual')),
     created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (id),
     UNIQUE (tenant_id, grouping_key)
 );
+
 
 
 CREATE TABLE IF NOT EXISTS customers (
@@ -56,8 +45,10 @@ CREATE TABLE IF NOT EXISTS customers (
     PRIMARY KEY (tenant_id, stripe_id),
     UNIQUE (id)
 );
+
 CREATE INDEX IF NOT EXISTS idx_customers_account ON customers (tenant_id, account_id);
 CREATE INDEX IF NOT EXISTS idx_customers_domain  ON customers (tenant_id, email_domain);
+
 
 
 CREATE TABLE IF NOT EXISTS charges (
@@ -98,8 +89,10 @@ CREATE TABLE IF NOT EXISTS charges (
     updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (tenant_id, stripe_id)
 );
+
 CREATE INDEX IF NOT EXISTS idx_charges_customer ON charges (tenant_id, customer_stripe_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_charges_created  ON charges (tenant_id, created_at);
+
 
 
 CREATE TABLE IF NOT EXISTS invoices (
@@ -135,8 +128,10 @@ CREATE TABLE IF NOT EXISTS invoices (
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (tenant_id, stripe_id)
 );
+
 CREATE INDEX IF NOT EXISTS idx_invoices_customer ON invoices (tenant_id, customer_stripe_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_invoices_status   ON invoices (tenant_id, status);
+
 
 
 CREATE TABLE IF NOT EXISTS subscriptions (
@@ -166,7 +161,9 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (tenant_id, stripe_id)
 );
+
 CREATE INDEX IF NOT EXISTS idx_subscriptions_customer ON subscriptions (tenant_id, customer_stripe_id);
+
 
 
 CREATE TABLE IF NOT EXISTS subscription_items (
@@ -187,4 +184,5 @@ CREATE TABLE IF NOT EXISTS subscription_items (
     fx_missing              BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY (tenant_id, stripe_id)
 );
+
 CREATE INDEX IF NOT EXISTS idx_sub_items_sub ON subscription_items (tenant_id, subscription_stripe_id);
