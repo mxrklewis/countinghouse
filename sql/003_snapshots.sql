@@ -1,11 +1,16 @@
--- =====================================================================================
--- 003 daily snapshots (the "operations" layer): one row per entity per calculation_date
+--=====================================================================================
+-- 003 daily snapshots: one row per entity per calculation_date
 -- all money columns are in the reporting currency (usd)
--- =====================================================================================
+
+-- divided into 3 entities:
+--    1. per customer (rev health, payment health, churn risk)
+--    2. per account (account health)  - an account = a group of similar customers (a company)
+--    3. per tenant (alerts, cohort retention, portfolio metrics, mmr movements)
+--=====================================================================================
 
 CREATE TABLE IF NOT EXISTS revenue_health_daily (
     tenant_id                    UUID NOT NULL,
-    customer_stripe_id           TEXT NOT NULL,
+    customer_stripe_id           TEXT NOT NULL,     -- customer id
     calculation_date             DATE NOT NULL,
     account_id                   UUID,
 
@@ -37,12 +42,14 @@ CREATE TABLE IF NOT EXISTS revenue_health_daily (
     created_at                   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (tenant_id, customer_stripe_id, calculation_date)
 );
+
 CREATE INDEX IF NOT EXISTS idx_rev_health_date ON revenue_health_daily (tenant_id, calculation_date);
+
 
 
 CREATE TABLE IF NOT EXISTS payment_health_daily (
     tenant_id                    UUID NOT NULL,
-    customer_stripe_id           TEXT NOT NULL,
+    customer_stripe_id           TEXT NOT NULL,     -- customer id
     calculation_date             DATE NOT NULL,
     account_id                   UUID,
 
@@ -70,12 +77,14 @@ CREATE TABLE IF NOT EXISTS payment_health_daily (
     created_at                   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (tenant_id, customer_stripe_id, calculation_date)
 );
+
 CREATE INDEX IF NOT EXISTS idx_pay_health_date ON payment_health_daily (tenant_id, calculation_date);
+
 
 
 CREATE TABLE IF NOT EXISTS churn_risk_daily (
     tenant_id                    UUID NOT NULL,
-    customer_stripe_id           TEXT NOT NULL,
+    customer_stripe_id           TEXT NOT NULL,     -- customer id
     calculation_date             DATE NOT NULL,
     account_id                   UUID,
 
@@ -112,19 +121,12 @@ CREATE TABLE IF NOT EXISTS churn_risk_daily (
     mrr_usd                      NUMERIC(20, 4) NOT NULL DEFAULT 0,
     lifetime_value_usd           NUMERIC(20, 4) NOT NULL DEFAULT 0,
 
-    -- model layer (null until a model is trained; shadow models fill probability but not the blend)
-    ml_churn_probability         NUMERIC(8, 6),
-    ml_risk_score                NUMERIC(6, 2),
-    ml_model_version             TEXT,
-    ml_model_mode                TEXT,                  -- active | shadow
-    ml_top_drivers               JSONB,
-    blended_churn_score          NUMERIC(6, 2),
-    blended_classification       TEXT,
-
     created_at                   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (tenant_id, customer_stripe_id, calculation_date)
 );
+
 CREATE INDEX IF NOT EXISTS idx_churn_date ON churn_risk_daily (tenant_id, calculation_date);
+
 
 
 CREATE TABLE IF NOT EXISTS account_health_daily (
@@ -153,7 +155,9 @@ CREATE TABLE IF NOT EXISTS account_health_daily (
     created_at                   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (tenant_id, account_id, calculation_date)
 );
+
 CREATE INDEX IF NOT EXISTS idx_acct_health_date ON account_health_daily (tenant_id, calculation_date);
+
 
 
 CREATE TABLE IF NOT EXISTS mrr_movements_daily (
@@ -170,6 +174,7 @@ CREATE TABLE IF NOT EXISTS mrr_movements_daily (
     new_customers         INT NOT NULL DEFAULT 0,
     churned_customers     INT NOT NULL DEFAULT 0,
     reactivated_customers INT NOT NULL DEFAULT 0,
+
     created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (tenant_id, calculation_date)
 );
@@ -217,6 +222,7 @@ CREATE TABLE IF NOT EXISTS cohort_retention (
     cohort_mrr_usd   NUMERIC(20, 4) NOT NULL DEFAULT 0,
     active_mrr_usd   NUMERIC(20, 4) NOT NULL DEFAULT 0,
     as_of            DATE NOT NULL,
+
     PRIMARY KEY (tenant_id, cohort_month, months_since)
 );
 
@@ -236,8 +242,11 @@ CREATE TABLE IF NOT EXISTS alerts (
     recommendation     TEXT,
     amount_at_risk_usd NUMERIC(20, 4),
     payload            JSONB,
+    
     created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (id),
+    
     UNIQUE (tenant_id, calculation_date, entity_type, entity_id, rule_id)
 );
+
 CREATE INDEX IF NOT EXISTS idx_alerts_date ON alerts (tenant_id, calculation_date, severity);
