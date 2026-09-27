@@ -1,3 +1,3 @@
 """
-Stripe Intel: Metrics and Calculations
+StripeInsights: Metrics and Calculations
 """
