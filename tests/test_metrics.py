@@ -1,4 +1,6 @@
-"""Metric checks on tiny hand-built businesses where the right answer is known (no database needed)."""
+"""
+Metric checks on tiny hand-built businesses where the right answer is known
+"""
 
 from datetime import date, timedelta
 

@@ -1,4 +1,6 @@
-"""pure unit tests: no database needed."""
+"""
+pure unit tests
+"""
 
 from datetime import date
 from decimal import Decimal
