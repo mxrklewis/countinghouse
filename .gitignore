@@ -22,6 +22,7 @@ ENV/
 .env.local
 .env.production
 .env.*.local
+.env.test
 
 
 # Database files
@@ -75,4 +76,4 @@ dump.rdb
 
 # Personal Files
 brainstorm*
-commits.json
+local

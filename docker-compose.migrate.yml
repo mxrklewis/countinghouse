@@ -1,0 +1,42 @@
+# =====================================================
+#  Postgres Migration via Flyway
+# =====================================================
+services:
+  flyway:
+      image: flyway/flyway:10
+
+      container_name: stripeinsights-flyway
+
+      command: migrate
+
+      depends_on:
+        postgres:
+          condition: service_healthy
+
+      volumes:
+        - ./sql:/flyway/migrations
+        
+      environment:
+        FLYWAY_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+        FLYWAY_USER: ${POSTGRES_USER}
+        FLYWAY_PASSWORD: ${POSTGRES_PASSWORD}
+
+        FLYWAY_LOCATIONS: filesystem:/flyway/migrations
+
+        # variables required in the SQL CODE 
+        FLYWAY_PLACEHOLDERS_APP_DB_ROLE: ${APP_DB_ROLE}
+        FLYWAY_PLACEHOLDERS_APP_DB_ROLE_PASSWORD: ${APP_DB_ROLE_PASSWORD}
+      
+      networks:
+      - private-network
+      - public-network   # ui must connect to the internet
+
+
+
+networks:
+  public-network:
+    name: stripeinsights-network     # docker network create
+
+  private-network:
+    internal: true
+    name: stripeinsights-private-network
