@@ -5,9 +5,14 @@
 
 CREATE TABLE IF NOT EXISTS tenants (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    clerk_id            TEXT NOT NULL UNIQUE,
     name                TEXT NOT NULL,
+    status              TEXT NOT NULL DEFAULT 'active',
+
     reporting_currency  TEXT NOT NULL DEFAULT 'USD',
-    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ,
+    deleted_at          TIMESTAMPTZ
 );
 
 
