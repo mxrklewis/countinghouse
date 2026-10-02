@@ -1,5 +1,5 @@
 """
-Stripe Intel: Bulk upserts (for postgres) that understand pandas / numpy values.
+StripeInsights: Bulk upserts (for postgres) that understand pandas / numpy values.
 """
 
 import json
@@ -10,7 +10,8 @@ from typing import Any, Iterable, Optional, Sequence
 
 import numpy as np
 import pandas as pd
-from psycopg2.extras import Json, execute_values
+
+from psycopg.types.json import Json, Jsonb
 from sqlalchemy import Connection
 
 
@@ -106,8 +107,11 @@ def upsert_rows(
         on_conflict = 'DO NOTHING'
     
     
+    placeholders = ', '.join(['%s'] * len(columns))
+
     sql = (
-        f"INSERT INTO {quote(table)} ({', '.join(quote(c) for c in columns)}) VALUES %s "
+        f"INSERT INTO {quote(table)} ({', '.join(quote(c) for c in columns)}) "
+        f"VALUES ({placeholders}) "
         f"ON CONFLICT ({', '.join(quote(k) for k in keys)}) {on_conflict}"
     )
     
@@ -118,10 +122,9 @@ def upsert_rows(
     
     
     with conn.connection.cursor() as cursor:
-        execute_values(
-            cursor, sql, 
-            values, 
-            page_size=page_size
+        cursor.executemany(
+            sql, 
+            values
         )
     
     return len(unique_rows)

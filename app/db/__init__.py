@@ -1,3 +1,3 @@
 """
-Stripe Intel: Database
+StripeInsights: Database
 """
