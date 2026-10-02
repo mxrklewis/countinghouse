@@ -1,3 +1,3 @@
 """
-Read queries for the reporting API.
+StripeInsights: Read queries for the reporting API.
 """

@@ -1,5 +1,5 @@
 """
-Stripe Intel: Build / refresh accounts from customers
+StripeInsights: Build / refresh accounts from customers
 
 - Manual assignments (account_locked) are never touched
 - Idempotent: safe to run after every ingestion

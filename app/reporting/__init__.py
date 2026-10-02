@@ -1,3 +1,3 @@
 """
-Stripe Intel: Reporting
+StripeInsights: Reporting
 """

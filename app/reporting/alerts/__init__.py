@@ -1,3 +1,3 @@
 """
-Stripe Intel Reporting: Alert Rules
+StripeInsights: Alert Rules
 """

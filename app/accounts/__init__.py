@@ -1,1 +1,3 @@
-
+"""
+StripeInsights: Account Assignment
+"""

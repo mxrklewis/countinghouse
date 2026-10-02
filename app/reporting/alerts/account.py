@@ -41,8 +41,8 @@ def account_revenue_at_risk(account: Row) -> Optional[Alert]:
         return Alert(
             severity='high', category='churn_risk', impact='revenue_loss',
             
-            message=f'{name} has ${at_risk:,.0f}/mo MRR at risk across its customers '
-                    f'(health: {account.get('health_classification') or 'n/a'}).',
+            message=f"{name} has ${at_risk:,.0f}/mo MRR at risk across its customers"
+                    f"(health: {account.get('health_classification') or 'n/a'}).",
             
             amount_at_risk = at_risk * MONTHS_PER_YEAR,
             insight='Concentrated risk inside one account deserves a single owner and a single plan.',
