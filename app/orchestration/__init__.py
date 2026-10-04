@@ -1,3 +1,3 @@
 """
-Stripe Intel: Prefect Orchestration
+StripeInsights: Prefect Orchestration
 """

@@ -1,5 +1,5 @@
 """
-Stripe Intel: FastAPI main entrypoint
+StripeInsights: FastAPI main entrypoint
 """
 
 from contextlib import asynccontextmanager
@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from app import __version__
-from app.api.routers import accounts, connections, operations, reporting
+from app.api.routers import accounts, connections, operations, reporting, webhook
 from app.core.config import settings
 from app.core.logging import configure_logging, get_logger
 from app.db.session import admin_tx, dispose_engine
@@ -55,6 +55,7 @@ app.add_middleware(
 
 app.include_router(accounts.router, tags=['accounts'])
 app.include_router(connections.router, tags=['connections'])
+app.include_router(webhook.router, prefix='/webhook', tags=['webhooks'])
 app.include_router(operations.router, prefix='/operations', tags=['operations'])
 app.include_router(reporting.router, prefix='/reporting', tags=['reporting'])
 

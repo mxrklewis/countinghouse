@@ -1,5 +1,5 @@
 """
-Stripe Intel API: Manual Account Management 
+StripeInsights API: Manual Account Management 
 - overrides the automatic domain grouping
 """
 
@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import text
 
 from app.api.schemas import AccountAssign, AccountCreate
-from app.core.security import tenant_context
+from app.core.security import authenticate_tenant
 from app.db.session import tenant_tx
 
 
@@ -22,7 +22,7 @@ router = APIRouter()
 
 def create_account(
     body: AccountCreate, 
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 
 ):
     
@@ -59,7 +59,7 @@ def create_account(
 def assign_customer(
     stripe_id: str, 
     body: AccountAssign, 
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 
 ):
     

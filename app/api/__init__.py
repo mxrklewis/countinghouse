@@ -1,3 +1,3 @@
 """
-Stripe Intel: API Routers
+StripeInsights: Main API
 """

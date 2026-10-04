@@ -1,5 +1,5 @@
 """
-Stripe Intel: FX loader
+StripeInsights: FX loader
 
 Builds an FxConverter from the fx_rates table.
 

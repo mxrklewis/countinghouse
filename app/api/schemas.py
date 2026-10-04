@@ -1,5 +1,5 @@
 """
-Stripe Intel: API Pydantic (Request Models)
+StripeInsights: API Pydantic (Request Models)
 """
 
 from datetime import date

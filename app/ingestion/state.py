@@ -1,5 +1,5 @@
 """
-Stripe Intel: Sync State
+StripeInsights: Sync State
 
 Where did the last successful run stop ? (avoids a full reread every time)
 """

@@ -1,5 +1,5 @@
 """
-Stripe Intel API: Stripe Reports
+StripeInsights API: Stripe Reports
 """
 
 from datetime import date, timedelta
@@ -9,7 +9,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.core.dates import utc_today
-from app.core.security import tenant_context
+from app.core.security import authenticate_tenant
 from app.db.session import tenant_tx
 from app.reporting.queries import (
     account as queryAccounts, 
@@ -28,7 +28,7 @@ router = APIRouter()
 
 def portfolio(
     date: Optional[date] = None, 
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 
 ):
     
@@ -50,7 +50,7 @@ def portfolio(
 def portfolio_series(
     start: Optional[date] = None, 
     end: Optional[date] = None, 
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 
 ):
     
@@ -75,7 +75,7 @@ def mrr_movements(
     start: Optional[date] = None, 
     end: Optional[date] = None, 
     grain: str = 'month',
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 
 ):
     end = end or utc_today()
@@ -92,7 +92,7 @@ def mrr_movements(
 @router.get('/cohorts')
 
 def cohorts(
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 ):
     with tenant_tx(tenant_id) as conn:
         return queryPortfolio.cohorts(conn, tenant_id)
@@ -103,7 +103,7 @@ def cohorts(
 
 def forecast(
     horizon_days: int = Query(90, ge=7, le=365),    # 7 -> 365 days (default: 90)
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 ):
     with tenant_tx(tenant_id) as conn:
         return queryPortfolio.forecast(
@@ -117,7 +117,7 @@ def forecast(
 
 def renewals(
     days: int = Query(60, ge=7, le=365), 
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 
 ):
     
@@ -132,7 +132,7 @@ def renewals(
 @router.get('/receivables')
 
 def receivables(
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 ):
     with tenant_tx(tenant_id) as conn:
         return queryBilling.receivables_aging(conn, tenant_id)
@@ -154,7 +154,7 @@ def customers(
     sort: str = 'risk',
     limit: int = Query(50, ge=1, le=200),  # 1 -> 200 customers (default: 50)
     offset: int = Query(0, ge=0), 
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 ):
     
     with tenant_tx(tenant_id) as conn:
@@ -174,7 +174,7 @@ def customers(
 def customer(
     stripe_id: str, 
     date: Optional[date] = None, 
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 
 ):
     
@@ -205,7 +205,7 @@ def accounts(
     sort: str = 'mrr', 
     limit: int = Query(50, ge=1, le=200), 
     offset: int = Query(0, ge=0), 
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 
 ):
     
@@ -221,7 +221,7 @@ def accounts(
 def account(
     account_id: UUID, 
     date: Optional[date] = None, 
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 
 ):
     
@@ -252,7 +252,7 @@ def alerts(
     severity: Optional[str] = None, 
     entity_type: Optional[str] = None,
     limit: int = Query(100, ge=1, le=1000),     # 1 -> 1000 alerts (default: 100)
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 ):
     with tenant_tx(tenant_id) as conn:
         return queryAlerts.alerts(
@@ -269,7 +269,7 @@ def alerts(
 def action_plan(
     date: Optional[date] = None, 
     top_n: int = Query(10, ge=1, le=50), 
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 
 ):
     

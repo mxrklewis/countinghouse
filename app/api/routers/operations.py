@@ -1,5 +1,5 @@
 """
-Stripe Intel API: Trigger Pipeline Runs
+StripeInsights API: Trigger Pipeline Runs
 
     `run_in_background (background_tasks, tenant_id, kind, job, **job-args)`
 
@@ -11,7 +11,7 @@ from uuid import UUID
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 
 from app.api.schemas import BackfillRequest, CatchupRequest, DailyRequest, ReplayRequest
-from app.core.security import require_admin, tenant_context
+from app.core.security import require_admin, authenticate_tenant
 from app.db.helpers import fetch_all, fetch_one
 from app.db.session import tenant_tx
 from app.pipelines import main
@@ -32,7 +32,7 @@ MAX_BACKFILL_RANGE = 800
 def run_daily(
     body: DailyRequest, 
     background_tasks: BackgroundTasks, 
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 
 ):
     
@@ -53,7 +53,7 @@ def run_daily(
 def run_backfill(
     body: BackfillRequest, 
     background_tasks: BackgroundTasks, 
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 
 ):
     
@@ -79,7 +79,7 @@ def run_backfill(
 def run_catchup(
     body: CatchupRequest, 
     background_tasks: BackgroundTasks, 
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 
 ):
     
@@ -99,7 +99,7 @@ def run_catchup(
 def run_replay(
     body: ReplayRequest, 
     background_tasks: BackgroundTasks, 
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 
 ):
     
@@ -117,7 +117,7 @@ def run_replay(
 
 def list_runs(
     limit: int = Query(20, ge=1, le=100), 
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 
 ):
     
@@ -145,7 +145,7 @@ def list_runs(
 
 def get_run(
     run_id: UUID, 
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 
 ):
     
@@ -186,7 +186,7 @@ def cleanup_runs():
 
 @router.get('/sync-status')
 
-def sync_status(tenant_id: UUID = Depends(tenant_context)):
+def sync_status(tenant_id: UUID = Depends(authenticate_tenant)):
     """
     Get a Tenant's Stripe Resources and the status of the last sync for each resource.
     """

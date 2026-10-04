@@ -1,5 +1,5 @@
 """
-Stripe Intel API: Tenants + Stripe connections
+StripeInsights API: Tenants + Stripe connections
 - secrets are encrypted and never returned.
 """
 
@@ -10,7 +10,7 @@ from sqlalchemy import text
 
 from app.api.schemas import ConnectionCreate, TenantCreate
 from app.core.crypto import get_crypto
-from app.core.security import require_admin, tenant_context
+from app.core.security import require_admin, authenticate_tenant
 from app.db.helpers import fetch_all
 from app.db.session import admin_tx, tenant_tx
 from app.ingestion.client import connect_stripe
@@ -54,7 +54,7 @@ def create_tenant(body: TenantCreate):
 
 def create_connection(
     body: ConnectionCreate, 
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 
 ):
     
@@ -135,7 +135,7 @@ def create_connection(
 @router.get('/connections')
 
 def list_connections(
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 ):
     with tenant_tx(tenant_id) as conn:
         
@@ -164,7 +164,7 @@ def list_connections(
 
 def delete_connection(
     connection_id: UUID, 
-    tenant_id: UUID = Depends(tenant_context)
+    tenant_id: UUID = Depends(authenticate_tenant)
 
 ):
     

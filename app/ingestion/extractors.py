@@ -1,5 +1,5 @@
 """
-Stripe Intel: Extraction from Stripe API
+StripeInsights: Extraction from Stripe API
 
 `fetch_ids` AND `get_stripe_objects` are iterators (they YIELD not return: FOR RAM EFFICIENCY) 
 """

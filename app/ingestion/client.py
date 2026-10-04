@@ -1,5 +1,5 @@
 """
-Stripe Intel: The Stripe Client 
+StripeInsights: The Stripe Client 
 
 Secrets are decrypted in memory only, never logged.
 """

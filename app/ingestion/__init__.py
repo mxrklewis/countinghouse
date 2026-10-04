@@ -1,3 +1,3 @@
 """
-Stripe Intel: Ingestion
+StripeInsights: Ingestion
 """

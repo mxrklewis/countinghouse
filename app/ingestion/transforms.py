@@ -1,5 +1,5 @@
 """
-Stripe Intel: Data Mapping and Transformation
+StripeInsights: Data Mapping and Transformation
 
 From stripe api object (dict) -> table row(s)
 
