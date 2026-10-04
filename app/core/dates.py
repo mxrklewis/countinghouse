@@ -1,5 +1,5 @@
 """
-Stripe Intel: Date helpers shared by pipelines and metrics.
+StripeInsights: Date helpers shared by pipelines and metrics.
 """
 
 from datetime import date, datetime, time, timedelta, timezone

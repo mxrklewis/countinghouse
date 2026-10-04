@@ -1,5 +1,5 @@
 """
-Stripe Intel: Main Full Pipelines
+StripeInsights: Main Full Pipelines
 
 The prefect flows and the api both call these, so behaviour is identical wherever it runs.
 

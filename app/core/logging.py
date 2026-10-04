@@ -1,5 +1,5 @@
 """
-Stripe Intel: StructLog Setup
+StripeInsights: StructLog Setup
 """
 
 import logging

@@ -1,21 +1,23 @@
 """
-Stripe Intel: API auth
+StripeInsights: API auth
 """
 
 import secrets
-from typing import Optional
-from uuid import UUID
 
-from fastapi import Depends, Header, HTTPException, status
-from fastapi.security import APIKeyHeader
+from fastapi import Depends, HTTPException, status
+from fastapi.security import APIKeyHeader, HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import text
 
+from app.auth.token_verification import verify_jwt
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.db.session import admin_tx
 
 
-security = APIKeyHeader(name='X-API-Key')
+admin_security = APIKeyHeader(name='X-API-Key')
+
+tenant_security = HTTPBearer()
+
 
 
 log = get_logger('security')
@@ -23,8 +25,8 @@ log = get_logger('security')
 
 
 def require_admin(
-    key: str = Depends(security)
-) -> bool:
+    key: str = Depends(admin_security)
+):
     
     if not key:
         raise HTTPException(
@@ -39,30 +41,62 @@ def require_admin(
             status.HTTP_401_UNAUTHORIZED, 
             'Invalid API key'
         )
-    
+
     return True
 
 
 
 
-def tenant_context(
-    x_tenant_id: Optional[str] = Header(None), 
-    _admin: bool = Depends(require_admin)
+def authenticate_tenant (
+    creds: HTTPAuthorizationCredentials = Depends(tenant_security),
+    _admin: bool = True
+):
 
-) -> UUID:
-    
-    if not x_tenant_id:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, 'Missing X-Tenant-ID header')
+    if not _admin:
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            'Invalid App API key'
+        )
+
     
     try:
-        tenant_id = UUID(x_tenant_id)
-    except ValueError:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, 'X-Tenant-ID must be a uuid')
+        token = creds.credentials
+        payload = verify_jwt(token)
+
+        clerk_id = payload.get('sub')
+
+        with admin_tx() as conn:
+            tenant = conn.execute(
+                text("""
+                    SELECT id, status FROM tenants
+                    WHERE clerk_id = :clerk_id
+                """), 
+
+                {'clerk_id': clerk_id}
+
+                ).mappings().first()
+
+
+        if not tenant:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND,
+                'Tenant not found, retry shortly'
+            )
+
+        if tenant['status'] == 'deleted':
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                'Tenant is not active'
+            )
+
+
+        return tenant['id']
+
     
-    with admin_tx() as conn:
-        found = conn.execute(text('SELECT 1 FROM tenants WHERE id = :t'), {'t': tenant_id}).first()
+    except Exception as e:
+        log.error('tenant_verification_failed', error=str(e))
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            'Invalid tenant context'
+        )
     
-    if not found:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, 'Unknown tenant')
-    
-    return tenant_id

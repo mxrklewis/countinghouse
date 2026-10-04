@@ -1,34 +1,30 @@
 """
-Stripe Intel: App Settings
+StripeInsights: App Settings
 
 settings  -> secrets, urls, infrastructure
 yaml config  -> business rules: thresholds, weights, alert rules (config/*.yaml)
 """
 
+import yaml
+
 from pathlib import Path
 from typing import Any, Optional
 
-import yaml
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings
 
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-# settings
+
+# settings (min_length=1 -> required)
+
 
 class Settings(BaseSettings):
-
-    model_config = SettingsConfigDict(
-        env_file='.env', 
-        extra='ignore', 
-        case_sensitive=True
-    )
-
     # application
     APP_ENV: str = 'development'
-    APP_NAME: str = 'Stripe Intel API'
+    APP_NAME: str = 'StripeInsights'
     
     LOG_LEVEL: str = 'INFO'
     LOG_FORMAT: str = 'json'  # json | console
@@ -37,7 +33,7 @@ class Settings(BaseSettings):
 
 
     # database: the app connects as a NON-superuser role so row level security applies
-    DATABASE_URL: str = Field(..., description='postgres url used by the app')
+    DATABASE_URL: str = Field(..., min_length=1, description='postgres url used by the app')
     DATABASE_ADMIN_URL: Optional[str] = Field(default=None, description='owner url, used by migrations only')
     
     APP_DB_ROLE: Optional[str] = Field(default=None, description='role that migrations grant privileges to')
@@ -47,9 +43,16 @@ class Settings(BaseSettings):
     DB_POOL_TIMEOUT: int = 30
 
 
+    # clerk: authentication
+    CLERK_URL: str = Field(..., min_length=1)
+    CLERK_JWKS_ENDPOINT: str 
+
+    CLERK_WEBHOOK_SECRET: str = Field(..., min_length=1)
+
+
     # security
-    ADMIN_API_KEY: str = Field(..., description='static admin key (swap for an idp later)')
-    MASTER_KEY: str = Field(..., description='master secret; encryption + hashing keys are derived from it')
+    ADMIN_API_KEY: str = Field(..., min_length=1, description='static admin key (swap for an idp later)')
+    MASTER_KEY: str = Field(..., min_length=1, description='master secret; encryption + hashing keys are derived from it')
     
     PLATFORM_STRIPE_KEY: Optional[str] = Field(default=None, description='platform key for connect_account connections')
 

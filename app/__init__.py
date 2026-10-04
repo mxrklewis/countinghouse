@@ -1,5 +1,5 @@
 """
-Stripe Intel App
+StripeInsights App
 """
 
 __version__ = '0.1.0'

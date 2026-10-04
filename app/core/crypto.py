@@ -1,5 +1,5 @@
 """
-Stripe Intel: Field level Cryptography
+StripeInsights: Field level Cryptography
 
 One MASTER_KEY, purpose-bound subkeys (HKDF):
   encrypt/decrypt  -> fernet (names, emails, phones, stripe api keys)

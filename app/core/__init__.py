@@ -1,3 +1,3 @@
 """
-Stripe Intel: Core Functionalities
+StripeInsights: Core Functionalities
 """

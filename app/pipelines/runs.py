@@ -212,8 +212,8 @@ def cleanup_abandoned_runs(tenant_id: UUID) -> list[dict]:
     
     
     if closed:
-        log.error(f'Closed {len(closed)} abandoned run(s) for tenant {tenant_id}: '
-                  f'{[(run['id'], run['kind']) for run in closed]}')
+        log.error(f"Closed {len(closed)} abandoned run(s) for tenant {tenant_id}: "
+                  f"{[(run['id'], run['kind']) for run in closed]}")
     
     return closed
 
