@@ -205,17 +205,19 @@ Settings come from `.env`. The containers read it when they are created, so afte
 | `DATABASE_URL` | yes | set by Docker Compose | The app's connection. **Must be a non-superuser role**, or tenant isolation is silently off |
 | `ADMIN_API_KEY` | yes | placeholder in `.env.example` | Static key for the two admin routes, 16+ characters |
 | `MASTER_KEY` | yes | placeholder in `.env.example` | Encryption and hashing source, 32+ characters. Back it up |
-| `CLERK_URL` | yes | | Clerk issuer. Must match the token's `iss` |
-| `CLERK_JWKS_ENDPOINT` | yes | | URL of Clerk's signing keys (cached for an hour) |
-| `CLERK_WEBHOOK_SECRET` | yes | | Verifies calls to `/webhook/clerk` |
-| `DATABASE_ADMIN_URL` | no | | Owner connection, used by migrations only |
-| `APP_DB_ROLE` | no | | The role migrations grant privileges to |
+| `CLERK_URL` | yes | - | Clerk issuer. Must match the token's `iss` |
+| `CLERK_JWKS_ENDPOINT` | yes | - | URL of Clerk's signing keys (cached for an hour) |
+| `CLERK_WEBHOOK_SECRET` | yes | - | Verifies calls to `/webhook/clerk` |
+| `DATABASE_ADMIN_URL` | no | - | Owner connection, used by migrations only |
+| `APP_DB_ROLE` | no | - | The role migrations grant privileges to |
 | `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT` | no | `5`, `10`, `30` | Connection pool |
 | `APP_ENV` | no | `development` | `production` switches off `/docs` and the open CORS default |
 | `CORS_ORIGINS` | no | empty | Comma separated. Empty means `*` in development and none in production |
 | `LOG_LEVEL` | no | `INFO` | Log verbosity |
 | `LOG_FORMAT` | no | `json` | `json` or `console` |
 | `PLATFORM_STRIPE_KEY` | no | empty | Only for `connect_account` connections |
+| `PREFECT_API_URL`	| yes (for Prefect Cloud) | falls back to ephemeral API | The URL of the Prefect API your flows talk to. Format: https://api.prefect.cloud/api/accounts/<account_id>/workspaces/<workspace_id> |
+| `PREFECT_API_KEY` | yes (for Prefect Cloud) | - | The API key used to authenticate with Prefect Cloud |
 
 
 

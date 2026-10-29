@@ -19,6 +19,9 @@ The app refuses to start if a required setting is missing or too short.
 | `CORS_ORIGINS` | no | Allowed origins, comma separated. Empty means everything in development and nothing in production |
 | `LOG_LEVEL`, `LOG_FORMAT` | no | `LOG_FORMAT` is `json` (the default) or `console` |
 | `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT` | no | Connection pool sizes (5, 10 and 30 by default) |
+| `PREFECT_API_URL`	| yes (for Prefect Cloud) | falls back to ephemeral API | The URL of the Prefect API your flows talk to. Format: https://api.prefect.cloud/api/accounts/<account_id>/workspaces/<workspace_id> |
+| `PREFECT_API_KEY` | yes (for Prefect Cloud) | - | The API key used to authenticate with Prefect Cloud |
+
 
 
 Business settings live in `config/base.yaml` (ingestion, accounts, pipeline) and `config/metrics.yaml` (thresholds and weights).
@@ -42,16 +45,64 @@ Requests: `daily` takes `calculation_date` (optional) and `ingest` (true by defa
 Every run started through the API returns 202 and a `run_id`. The statuses are `running`, `success` and `failed` (with `error` and `summary`).
 `GET /operations/runs` lists recent runs (`limit` is 20 by default, 1 to 100). Runs started by the API run inside the API process.
 
-**The nightly job is different.** The Prefect flow calls the daily pipeline directly for each tenant, with retries (`pipeline.retries` and
-`pipeline.retry_delay_seconds` in `config/base.yaml`). It does **not** write rows to `pipeline_runs`, so `GET /operations/runs` shows only runs
-started through the API. Look at the scheduler's logs (`make logs service=scheduler`) or the Prefect run history for the nightly ones. One tenant
-failing never stops the others.
-
 **Re-reading everything from Stripe** (for example after an outage longer than 30 days, or a `TooManyChanges` failure):
 `python scripts/full_ingest.py <tenant_id> [charges invoices ...]`. With no names it re-reads every resource.
 
 **Loading exchange rates:** `python scripts/load_fx_rates.py rates.csv`, with the columns `date`, `currency` and `usd_per_unit`.
 Rates are shared by every tenant. Running it again for the same dates overwrites them.
+
+
+## Configuring Prefect Orchestration
+**The nightly job is different.** The Prefect flow calls the daily pipeline directly for each tenant, with retries (`pipeline.retries` and
+`pipeline.retry_delay_seconds` in `config/base.yaml`). It does **not** write rows to `pipeline_runs`, so `GET /operations/runs` shows only runs
+started through the API. Look at the scheduler's logs (`make logs service=scheduler`) or the Prefect run history for the nightly ones. One tenant
+failing never stops the others.
+
+
+### 1. Overview
+We use [Prefect](https://www.prefect.io) to schedule and monitor our pipelines. The choice was between using a self hosted setup and a managed cloud setup and prefect cloud was chosen for ease of development and maintenance.
+
+The setup has two parts:
+
+- **Prefect Cloud** is the control plane. It hosts the UI, schedules, run history and logs. We don't run or maintain a server.
+- **Our container** is where the code actually runs. It starts `serve()`, which registers our main flow as a deployment in Prefect Cloud and then waits for scheduled or manual runs.
+
+
+### 2. Create a Prefect Cloud account
+
+1. Go to [app.prefect.cloud](https://app.prefect.cloud) and sign up (Google, GitHub, Microsoft or email).
+2. Create or accept an invite to the team **account**. If you are the first person, create a new account.
+3. Make sure you have a **workspace**. A default workspace is usually created for you. Open it so you are inside the workspace dashboard.
+
+**Free tier note:** the free Hobby plan currently allows about 5 deployments. We use one, so there is plenty of room. Plan limits can change, so check [prefect.io/pricing](https://www.prefect.io/pricing) if you plan to add more.
+
+### 3. Create an API key
+
+The container needs an API key so it can authenticate with Prefect Cloud.
+
+1. In Prefect Cloud, open your **profile / account menu** (bottom-left or top-right, depending on the UI version).
+2. Go to **API Keys**.
+3. Click **Create API Key** (or **+**).
+4. Give it a clear name, for example `orchestration-container-prod`, and set an expiry if your team policy requires one.
+5. **Copy the key immediately.** It is only shown once. If you lose it, delete it and create a new one.
+
+
+### 4. Find your API URL
+
+The API URL tells Prefect which account and workspace to talk to. It looks like this:
+
+```
+https://api.prefect.cloud/api/accounts/<ACCOUNT_ID>/workspaces/<WORKSPACE_ID>
+```
+
+Run
+```bash
+pip install prefect
+prefect cloud login
+prefect config view
+```
+
+`prefect cloud login` opens a browser to authenticate. `prefect config view` then prints `PREFECT_API_URL` and a masked `PREFECT_API_KEY`.
 
 
 

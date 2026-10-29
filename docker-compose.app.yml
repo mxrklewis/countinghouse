@@ -44,15 +44,29 @@ services:
 
   scheduler:
     image: stripeinsights:latest
+
+    container_name: stripe-insights-scheduler
     
     env_file:
       - .env
 
-    command: python -m app.orchestration.serve
+    environment:
+      - PREFECT_API_URL=${PREFECT_API_URL}
+      - PREFECT_API_KEY=${PREFECT_API_KEY}
+
+    volumes:
+      - ./app:/code/app
+      - ./config:/code/config
+      - ./scripts:/code/scripts
+      - ./sql:/code/sql
+
+
+    command: python3 -m app.orchestration.serve
 
     networks:
       - public-network
       - private-network
+
 
 
 
