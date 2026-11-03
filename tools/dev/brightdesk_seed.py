@@ -1,21 +1,9 @@
 """
-Seed the BrightDesk sample tenant (docs/00-example-tenant-profile.md) into a database.
+Seed the BrightDesk sample tenant into a database.
 
     from app.dev.brightdesk_seed import seed_brightdesk
     seed_brightdesk()                                   # sample day 2026-11-06
     seed_brightdesk(as_of=date.today())                 # relative to today
-
-What runs, in order (everything after step 3 is the REAL pipeline code, not inserts):
-
-  1. tenant      the row Clerk's `user.created` webhook would have written (clerk columns only if migration 005 exists)
-  2. connection  a restricted-key connection, key Fernet-encrypted (a fake key that can never work)
-  3. fx_rates    the profile's EUR 1.08 / GBP 1.27 (4 days old) plus a little older history
-  4. ingestion   BrightDesk's stripe objects (app/dev/brightdesk.py) -> run_ingestion(full=True)
-  5. accounts    build_accounts, then one MANUAL account (a locked override) on top
-  6. snapshots   compute_snapshots for the last `snapshot_days` days (+ cohorts)
-  7. alerts      generate_alerts for the last `alert_days` days
-  8. history     pipeline_runs: ~50 days of daily runs (one failure, one catch-up, one replay, one stale run)
-  9. verify      checks every fact of the profile against the database and prints a report
 
 Safe to repeat: the tenant's rows are wiped first (`reset=True`). It never touches other tenants.
 """
@@ -38,8 +26,8 @@ from app.core.logging import get_logger
 from app.db.bulk import json_dumps
 from app.db.helpers import fetch_all
 from app.db.session import admin_tx, tenant_tx
-from app.dev import brightdesk as bd
-from app.dev.fake_stripe import FakeStripeClient
+from tools.dev import brightdesk as bd
+from tools.dev.fake_stripe import FakeStripeClient
 from app.ingestion.fx import upsert_rate
 from app.pipelines import alerting
 from app.pipelines.analysis import compute_snapshots

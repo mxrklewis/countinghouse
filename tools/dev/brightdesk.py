@@ -4,15 +4,6 @@ BrightDesk sample data: a Stripe account that looks like a real help-desk SaaS.
 Pure python (no database). Produces stripe-shaped dicts that the REAL ingestion reads through
 `FakeStripeClient`, exactly like `simulate.py` does, but with a story instead of random noise:
 
-  * the six customers from docs/00-example-tenant-profile.md are scripted by hand, so every number in
-    that profile (MRR 1,819 / 24 days / 9 days / 4 days / 3 failed charges ...) is true on the sample day
-  * ~200 more customers (the "long tail") grow from 2024-10 to the sample day with seasonality,
-    three currencies, seats, annual plans, invoiced (bank transfer) customers, trials, upgrades,
-    reactivations, refunds, disputes, dunning, expiring cards and churn
-  * everything is relative to `as_of`, so `as_of=today` gives a dataset whose "24 days / 9 days / 4 days"
-    are still true tomorrow
-  * deterministic: same arguments -> byte-identical output (each customer has its own seeded rng)
-
 Everything here is invented. Names, ids and amounts do not exist in a real Stripe account.
 
     data = generate()                    # sample day 2026-11-06
@@ -30,7 +21,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
-from app.dev.simulate import SimData
+from tools.dev.simulate import SimData
 
 UTC = timezone.utc
 
@@ -41,7 +32,7 @@ UTC = timezone.utc
 
 TENANT_ID = '7c1e5b2a-3f4d-4a9e-9b1c-2d8e6f0a1b34'
 TENANT_NAME = 'Maya Okafor'
-CLERK_USER_ID = 'user_2xK9mQ7RtB4nLw0ZcE5vYhA3sPd'
+CLERK_USER_ID = 'user_3MOLnZoLow58ZloSQm0DdQl3zV2'  # matches test user in Clerk
 CONNECTION_ID = 'a41f0c9e-5d7b-4e2a-8c13-9f6b2d7e0a55'
 FAKE_RESTRICTED_KEY = 'rk_live_51NxBrightDeskSampleDataNotARealKey0000000000'   # starts with rk_, never works
 

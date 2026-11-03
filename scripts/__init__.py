@@ -1,3 +1,0 @@
-"""
-Stripe Insights: Scripts
-"""

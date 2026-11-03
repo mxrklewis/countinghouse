@@ -1,5 +1,5 @@
 """
-StripeInsights Script: Generate Any Key needed for the system
+StripeInsights Tool: Generate Any Key needed for the system
 
 Easy to run + Comes with predefined prefixes
 """

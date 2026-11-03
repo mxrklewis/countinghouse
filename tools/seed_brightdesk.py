@@ -1,10 +1,10 @@
 """
-python scripts/seed_brightdesk.py   ->   the BrightDesk sample tenant (docs/00-example-tenant-profile.md), end to end.
+python tools/seed_brightdesk.py   ->   the BrightDesk sample tenant (docs/00-example-tenant-profile.md), end to end.
 
-    python scripts/seed_brightdesk.py                       # sample day 2026-11-06, the day every example uses
-    python scripts/seed_brightdesk.py --as-of today         # same story, relative to today ("24 days" stays true)
-    python scripts/seed_brightdesk.py --export-json out/    # also dump the stripe objects as readable json
-    python scripts/seed_brightdesk.py --no-snapshots        # ingestion + accounts only (fast)
+    python tools/seed_brightdesk.py                       # sample day 2026-11-06, the day every example uses
+    python tools/seed_brightdesk.py --as-of today         # same story, relative to today ("24 days" stays true)
+    python tools/seed_brightdesk.py --export-json out/    # also dump the stripe objects as readable json
+    python tools/seed_brightdesk.py --no-snapshots        # ingestion + accounts only (fast)
 
 Needs: migrations applied (python -m app.db.migrate) and the usual .env. Re-running wipes and rebuilds this one tenant.
 """
@@ -15,8 +15,8 @@ import sys
 from datetime import date, datetime, timezone
 
 from app.core.logging import configure_logging
-from app.dev import brightdesk as bd
-from app.dev.brightdesk_seed import print_report, seed_brightdesk
+from tools.dev import brightdesk as bd
+from tools.dev.brightdesk_seed import print_report, seed_brightdesk
 
 
 

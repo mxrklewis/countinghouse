@@ -1,7 +1,7 @@
 """
-StripeInsights Script: Load exchange rates into the fx_rates table from a CSV.
+StripeInsights Tool: Load exchange rates into the fx_rates table from a CSV.
 
-    python scripts/load_fx_rates.py rates.csv
+    python tools/load_fx_rates.py rates.csv
 
 The CSV needs the columns: date, currency, usd_per_unit      (usd_per_unit: 1 EUR = 1.08 -> 1.08)
 Running it again with the same dates just overwrites them.

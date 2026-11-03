@@ -1,8 +1,8 @@
 """
-StripeInsights Script: Re-read everything from Stripe for one tenant
+StripeInsights Tool: Re-read everything from Stripe for one tenant
 Used when a sync stops with "too many changes".
 
-    python scripts/full_ingest.py <tenant_id> [charges invoices ...]     (no names = every resource)
+    python tools/full_ingest.py <tenant_id> [charges invoices ...]     (no names = every resource)
 """
 
 import sys

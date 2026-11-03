@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Opens a URL in your default browser. Used by `make docs`.
-# Usage: bash scripts/open.sh http://localhost:8000/docs
+# Usage: bash tools/open.sh http://localhost:8000/docs
 set -u
 
 url="${1:-}"
 if [ -z "$url" ]; then
-  echo "usage: bash scripts/open.sh URL"
+  echo "usage: bash tools/open.sh URL"
   exit 1
 fi
 

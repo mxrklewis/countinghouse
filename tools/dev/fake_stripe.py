@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import stripe
 
-from app.dev.simulate import SimData
+from tools.dev.simulate import SimData
 
 
 class _Page:
