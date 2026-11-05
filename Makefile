@@ -1,10 +1,11 @@
 
 COMPOSE = docker compose -f docker-compose.app.yml -f docker-compose.db.yml -f docker-compose.migrate.yml
+DEV_COMPOSE = docker compose -f docker-compose.dev.yml
 API     = http://localhost:8000
 
 
 
-.PHONY: help initialize fresh docs start stop wait build restart ps reset env wait logs shell psql \
+.PHONY: help initialize fresh docs start stop wait build restart dev ps reset env wait logs shell psql \
         seed seed-today test \
 
 
@@ -20,7 +21,7 @@ initialize: build start wait ## build, initialize everything, and wait until it 
 fresh: reset initialize ## delete the database and initialize clean
 
 docs: ## open the API docs in your browser
-	bash scripts/open.sh $(API)/docs
+	bash tools/open.sh $(API)/docs
 
 
 
@@ -31,7 +32,7 @@ stop: ## stop everything, keep the data
 	$(COMPOSE) stop
 
 wait: ## wait until the API is ready
-	API=$(API) bash scripts/wait.sh
+	API=$(API) bash tools/wait.sh
 
 
 
@@ -40,6 +41,9 @@ restart: ## restart the API and both workers
 
 build: ## rebuild the images without starting
 	$(COMPOSE) build
+
+dev: ## enhance development by enabling auto-reload for apis and db port exposure
+	$(DEV_COMPOSE) up -d
 
 
 
@@ -54,7 +58,7 @@ env: ## create .env from .env.example if it is missing
 	@test -f .env || cp .env.example .env
 
 generate-key: ## generate any key needed for the system (master, admin, normal)
-	$(COMPOSE) run --rm app python -m scripts.generate_keys
+	$(COMPOSE) run --rm app python -m tools.generate_keys
 
 
 
@@ -72,12 +76,12 @@ psql: ## open a Postgres prompt
 # data 
 
 seed: ## load the BrightDesk sample company
-	$(COMPOSE) run --rm app python -m scripts.seed_brightdesk
+	$(COMPOSE) run --rm app python -m tools.seed_brightdesk
 
 seed-today: ## same as seed, but dated today, so "expires in 24 days" stays true
-	$(COMPOSE) run --rm app python -m scripts.seed_brightdesk --as-of today
+	$(COMPOSE) run --rm app python -m tools.seed_brightdesk --as-of today
 
 
 
-test: ## run the tests that need no database
-	$(COMPOSE) run --rm app pytest tests/test_units.py tests/test_metrics.py tests/test_brightdesk_seed.py -k "not real_database" -q
+test: ## run the tests (locally) that need no database 
+	set -a && source .env && set +a  && pytest tests/test_units.py tests/test_metrics.py tests/test_brightdesk_seed.py -k "not real_database" -q

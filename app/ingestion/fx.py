@@ -4,7 +4,7 @@ StripeInsights: FX loader
 Builds an FxConverter from the fx_rates table.
 
 For our fx_table:
-    fill it with `scripts/load_fx_rates.py` (a csv) whenever you want newer rates.
+    fill it with `tools/load_fx_rates.py` (a csv) whenever you want newer rates.
 
 Ex: a rate = {"EUR": [(date(2026, 1, 1), Decimal("1.08")), ...]}
 
@@ -49,7 +49,7 @@ def load_fx_converter(conn: Connection) -> FxConverter:
     if newest is None or (utc_today() - newest).days > STALE_AFTER_DAYS:
         log.warning('fx_rates_stale', 
                     newest_rate=str(newest), 
-                    message='run scripts/load_fx_rates.py')
+                    message='run tools/load_fx_rates.py')
     
     
     return FxConverter(

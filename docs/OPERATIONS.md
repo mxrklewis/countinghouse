@@ -46,9 +46,9 @@ Every run started through the API returns 202 and a `run_id`. The statuses are `
 `GET /operations/runs` lists recent runs (`limit` is 20 by default, 1 to 100). Runs started by the API run inside the API process.
 
 **Re-reading everything from Stripe** (for example after an outage longer than 30 days, or a `TooManyChanges` failure):
-`python scripts/full_ingest.py <tenant_id> [charges invoices ...]`. With no names it re-reads every resource.
+`python tools/full_ingest.py <tenant_id> [charges invoices ...]`. With no names it re-reads every resource.
 
-**Loading exchange rates:** `python scripts/load_fx_rates.py rates.csv`, with the columns `date`, `currency` and `usd_per_unit`.
+**Loading exchange rates:** `python tools/load_fx_rates.py rates.csv`, with the columns `date`, `currency` and `usd_per_unit`.
 Rates are shared by every tenant. Running it again for the same dates overwrites them.
 
 
@@ -128,9 +128,9 @@ Things worth knowing:
 | What you see | Likely cause | What to do |
 |---|---|---|
 | A run is `failed` and `failures` names a resource | A Stripe error or a bad key for that resource | Fix it and run again. The cursor did not move, so nothing is lost |
-| The failure is `TooManyChanges` | More old objects changed than `ingestion.max_changed_ids` allows | Run `scripts/full_ingest.py` for that resource |
+| The failure is `TooManyChanges` | More old objects changed than `ingestion.max_changed_ids` allows | Run `tools/full_ingest.py` for that resource |
 | The failure is `tenant has no active stripe connection` | The tenant never connected Stripe, or removed the connection | Connect a key with `POST /connections` |
-| Charges look too low after a long outage | Stripe only keeps events for 30 days | `scripts/full_ingest.py <tenant_id>` |
+| Charges look too low after a long outage | Stripe only keeps events for 30 days | `tools/full_ingest.py <tenant_id>` |
 | `fx_missing_items` is above 0 | A currency has no rate | Load rates into `fx_rates`, then replay the affected dates |
 | A run stays `running` for ever | The process died mid-run | `POST /operations/cleanup-runs` (admin key) closes runs older than 24 hours (daily) or 72 hours (others), for every tenant |
 | Everything is `low`, or scores look flat | Few signals in the data, or thresholds that are too lax | Look at the numbers in `config/metrics.yaml` (`risk.*`) before tuning anything |

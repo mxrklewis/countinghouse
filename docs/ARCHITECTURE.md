@@ -57,7 +57,7 @@ Clerk calls `POST /webhook/clerk` (signature verified first, an invalid one is a
 | `user.deleted` | Soft delete: `status = 'deleted'`, `deleted_at` set. A hard delete would strand the tenant's data with nothing pointing at it |
 | anything else | `200 {"status": "ignored"}`, so Clerk stops retrying |
 
-`POST /tenants` (admin key) still creates a tenant with no `clerk_id`. Such a tenant is reachable by scripts that call pipelines directly, but no user token can ever resolve to it.
+`POST /tenants` (admin key) still creates a tenant with no `clerk_id`. Such a tenant is reachable by tools that call pipelines directly, but no user token can ever resolve to it.
 
 
 ## How ingestion keeps up with Stripe
@@ -65,7 +65,7 @@ Clerk calls `POST /webhook/clerk` (signature verified first, an invalid one is a
 - `customers` and `subscriptions` are in `ingestion.full_refresh`: fully re-read each run. They are small, and any of them can change at any point in history.
 - `charges` and `invoices` are read incrementally: each run re-reads a lookback window (`ingestion.lookback_days`, set per resource) plus an overlap, **and** asks the events API
   which older objects changed (refunds, disputes, late payments). Stripe keeps events for 30 days, so `events_lookback_days` is 29 and daily runs are safe. After a longer
-  outage, run `scripts/full_ingest.py` (`make full-ingest`).
+  outage, run `tools/full_ingest.py` (`make full-ingest`).
 - A resource's cursor only moves forward after that resource synced completely. Loads are upserts in chunks of `chunk_size`, one short transaction each, so retrying is always safe.
 - One failing resource does not block the others. The run ends as `IngestionError` carrying a summary with the detail for each resource, and the run is recorded as `failed`.
 - If more old objects changed than `ingestion.max_changed_ids`, the sync stops with `TooManyChanges` instead of quietly doing part of the job.

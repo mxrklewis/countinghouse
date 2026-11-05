@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     # application
     APP_ENV: str = 'development'
     APP_NAME: str = 'StripeInsights'
+    VERSION: str = '1.0.0'
     
     LOG_LEVEL: str = 'INFO'
     LOG_FORMAT: str = 'json'  # json | console

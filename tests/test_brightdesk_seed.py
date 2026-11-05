@@ -10,7 +10,7 @@ from decimal import Decimal
 import pytest
 
 from app.core.crypto import get_crypto
-from app.dev import brightdesk as bd
+from tools.dev import brightdesk as bd
 from app.ingestion.money import FxConverter
 from app.ingestion.transforms import TransformContext, subscription_rows
 
@@ -101,7 +101,7 @@ def test_the_book_looks_like_a_business(data):
 
 def test_seeds_a_real_database(db_ready):
     """End to end: tenant -> ingestion -> accounts -> snapshots -> alerts -> verification (short window to stay quick)."""
-    from app.dev.brightdesk_seed import seed_brightdesk
+    from tools.dev.brightdesk_seed import seed_brightdesk
 
     res = seed_brightdesk(snapshot_days=30, alert_days=3)
     failed = [(label, detail) for label, ok, detail in res['checks'] if not ok]

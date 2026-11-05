@@ -24,6 +24,19 @@ The full reasoning, known gaps, and design decisions are in [StripeInsights: The
 **Stack:** Python 3.12 · FastAPI · SQLAlchemy 2 · PostgreSQL 16 · pandas · Prefect 3 · Stripe API · Docker Compose
 
 
+## Live Demo
+ 
+Skip the personal setup. See StripeInsights in action and find out who to reach out to this morning, and what to do about it.
+ 
+**-> [Open the live app](https://stripeinsights.marklewis.me)**
+ 
+[![StripeInsights Web](docs/dashboard.png)](https://stripeinsights.marklewis.me)
+ 
+*Click the screenshot to open the app.*
+
+
+To checkout the live API, see **[StripeInsights API](https://api-stripeinsights.marklewis.me/docs)**
+
 
 ## Getting started
 
@@ -149,7 +162,7 @@ Reporting endpoints answer for the **latest calculated day** unless you pass `da
 | Method | Path | Auth | What it does |
 |---|---|---|---|
 | `POST` | `/webhook/clerk` | Svix | Clerk's `user.created` creates a tenant, `user.updated` renames it, `user.deleted` marks it `deleted` (a soft delete, the data stays). Other events answer `200 ignored` |
-| `POST` | `/tenants` | admin key | Create a tenant by hand. Body `{"name": "..."}`. It has no `clerk_id`, so no Clerk user can reach it. For scripts and tests |
+| `POST` | `/tenants` | admin key | Create a tenant by hand. Body `{"name": "..."}`. It has no `clerk_id`, so no Clerk user can reach it. For tools and tests |
 | `POST` | `/connections` | user | Connect a Stripe account. Body `{"kind": "restricted_key", "api_key": "rk_..."}`. Full `sk_` keys are refused. The key is verified against Stripe and stored encrypted |
 | `GET` | `/connections` | user | List the tenant's Stripe connections (keys are never returned) |
 | `DELETE` | `/connections/{connection_id}` | user | Remove a connection |

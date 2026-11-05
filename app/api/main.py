@@ -62,10 +62,29 @@ app.include_router(reporting.router, prefix='/reporting', tags=['reporting'])
 
 
 
+@app.get('/')
+
+def root():
+    """
+    API root endpoint with service information.
+    """
+    return {
+        'service': f'{settings.APP_NAME} API',
+        'version': __version__,
+        'status': 'operational',
+        'start-here': '/docs',
+        'health': '/health',
+        'readiness-check': '/ready'
+    }
+
+
+
+
 @app.get('/health')
 
 def health():
     return {'status': 'ok'}
+
 
 
 
