@@ -1,5 +1,5 @@
 """
-StripeInsights: Extraction from Stripe API
+Counting House: Extraction from Stripe API
 
 `fetch_ids` AND `get_stripe_objects` are iterators (they YIELD not return: FOR RAM EFFICIENCY) 
 """

@@ -1,5 +1,5 @@
 """
-StripeInsights API: Tenants + Stripe connections
+Counting House API: Tenants + Stripe connections
 - secrets are encrypted and never returned.
 """
 

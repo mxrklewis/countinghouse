@@ -1,5 +1,5 @@
 """
-StripeInsights: The Stripe Client 
+Counting House: The Stripe Client 
 
 Secrets are decrypted in memory only, never logged.
 """

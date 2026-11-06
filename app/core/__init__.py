@@ -1,3 +1,3 @@
 """
-StripeInsights: Core Functionalities
+Counting House: Core Functionalities
 """

@@ -1,5 +1,5 @@
 """
-StripeInsights: Database Read Helpers
+Counting House: Database Read Helpers
 
 Auto-Format the Results of our Database Queries 
 * into: a dataframe, a dict or a list of dicts

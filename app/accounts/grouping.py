@@ -1,5 +1,5 @@
 """
-StripeInsights: Group Stripe Customers that belong to the Same Company | no crm needed.
+Counting House: Group Stripe Customers that belong to the Same Company | no crm needed.
 
 modes (config = accounts.mode):
 - domain   : customers sharing a business email domain (free providers are ignored)

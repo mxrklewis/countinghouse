@@ -1,3 +1,3 @@
 """
-StripeInsights: Testing, Simulating and Development.
+Counting House: Testing, Simulating and Development.
 """

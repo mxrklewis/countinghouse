@@ -1,5 +1,5 @@
 """
-StripeInsights: Sync State
+Counting House: Sync State
 
 Where did the last successful run stop ? (avoids a full reread every time)
 """

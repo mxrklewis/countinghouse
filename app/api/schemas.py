@@ -1,5 +1,5 @@
 """
-StripeInsights: API Pydantic (Request Models)
+Counting House: API Pydantic (Request Models)
 """
 
 from datetime import date

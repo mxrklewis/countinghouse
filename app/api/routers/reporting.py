@@ -1,5 +1,5 @@
 """
-StripeInsights API: Stripe Reports
+Counting House API: Stripe Reports
 """
 
 from datetime import date, timedelta

@@ -1,3 +1,3 @@
 """
-StripeInsights: Delegated Identity (Clerk) and Auth.
+Counting House: Delegated Identity (Clerk) and Auth.
 """

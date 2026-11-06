@@ -1,5 +1,5 @@
 """
-StripeInsights: Date helpers shared by pipelines and metrics.
+Counting House: Date helpers shared by pipelines and metrics.
 """
 
 from datetime import date, datetime, time, timedelta, timezone

@@ -1,5 +1,5 @@
 """
-StripeInsights: Prefect Orchestration
+Counting House: Prefect Orchestration
 
 - Prefect flows configured with retries, logging, scheduling
 - No business logic lives here and the order of the steps lives in pipelines/main.py

@@ -1,5 +1,5 @@
 """
-StripeInsights: StructLog Setup
+Counting House: StructLog Setup
 """
 
 import logging

@@ -1,5 +1,5 @@
 """
-StripeInsights: App Settings
+Counting House: App Settings
 
 settings  -> secrets, urls, infrastructure
 yaml config  -> business rules: thresholds, weights, alert rules (config/*.yaml)
@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 class Settings(BaseSettings):
     # application
     APP_ENV: str = 'development'
-    APP_NAME: str = 'StripeInsights'
+    APP_NAME: str = 'Counting House'
     VERSION: str = '1.0.0'
     
     LOG_LEVEL: str = 'INFO'

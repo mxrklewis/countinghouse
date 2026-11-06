@@ -1,3 +1,3 @@
 """
-StripeInsights: Read queries for the reporting API.
+Counting House: Read queries for the reporting API.
 """

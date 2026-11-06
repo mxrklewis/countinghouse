@@ -1,5 +1,5 @@
 """
-StripeInsights Tool: Load exchange rates into the fx_rates table from a CSV.
+Counting House Tool: Load exchange rates into the fx_rates table from a CSV.
 
     python tools/load_fx_rates.py rates.csv
 

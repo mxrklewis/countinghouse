@@ -1,3 +1,3 @@
 """
-StripeInsights: Metrics and Calculations
+Counting House: Metrics and Calculations
 """

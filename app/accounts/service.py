@@ -1,5 +1,5 @@
 """
-StripeInsights: Build / refresh accounts from customers
+Counting House: Build / refresh accounts from customers
 
 - Manual assignments (account_locked) are never touched
 - Idempotent: safe to run after every ingestion

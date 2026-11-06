@@ -8,25 +8,15 @@ services:
       dockerfile: Dockerfile
 
 
-    image: stripeinsights:latest
+    image: countinghouse:latest
 
-    container_name: stripe-insights
+    container_name: countinghouse
 
     env_file:
       - .env
 
-
     ports:
       - "${API_PORT:-8002}:8000"  # defaults to 8002
-
-    volumes:
-      - ./app:/code/app
-      - ./config:/code/config
-      - ./scripts:/code/scripts
-      - ./sql:/code/sql
-
-
-    command: uvicorn app.api.main:app --host 0.0.0.0 --port 8000 --reload 
 
     networks:
       - public-network
@@ -43,9 +33,9 @@ services:
 
 
   scheduler:
-    image: stripeinsights:latest
+    image: countinghouse:latest
 
-    container_name: stripe-insights-scheduler
+    container_name: countinghouse-scheduler
     
     env_file:
       - .env
@@ -53,13 +43,6 @@ services:
     environment:
       - PREFECT_API_URL=${PREFECT_API_URL}
       - PREFECT_API_KEY=${PREFECT_API_KEY}
-
-    volumes:
-      - ./app:/code/app
-      - ./config:/code/config
-      - ./scripts:/code/scripts
-      - ./sql:/code/sql
-
 
     command: python3 -m app.orchestration.serve
 
@@ -72,8 +55,8 @@ services:
 
 networks:
   public-network:
-    name: stripeinsights-network     # docker network create
+    name: countinghouse-network     # docker network create
 
   private-network:
     internal: true
-    name: stripeinsights-private-network
+    name: countinghouse-private-network

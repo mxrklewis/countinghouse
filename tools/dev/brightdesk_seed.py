@@ -44,7 +44,7 @@ TENANT_TABLES = [
     'subscriptions', 'customers', 'accounts', 'pipeline_runs', 'sync_state', 'stripe_connections',
 ]
 
-TENANT_AGE_DAYS = 53          # the tenant signed up with StripeInsights about 7 weeks before the sample day
+TENANT_AGE_DAYS = 53          # the tenant signed up with Counting House about 7 weeks before the sample day
 
 
 

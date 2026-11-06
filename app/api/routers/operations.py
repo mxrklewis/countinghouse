@@ -1,5 +1,5 @@
 """
-StripeInsights API: Trigger Pipeline Runs
+Counting House API: Trigger Pipeline Runs
 
     `run_in_background (background_tasks, tenant_id, kind, job, **job-args)`
 

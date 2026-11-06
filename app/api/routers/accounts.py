@@ -1,5 +1,5 @@
 """
-StripeInsights API: Manual Account Management 
+Counting House API: Manual Account Management 
 - overrides the automatic domain grouping
 """
 

@@ -1,5 +1,5 @@
 """
-StripeInsights: API auth
+Counting House: API auth
 """
 
 import secrets

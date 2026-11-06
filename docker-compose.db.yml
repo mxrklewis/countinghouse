@@ -1,20 +1,19 @@
 # =====================================================
-#  Imported Infrastructure: Postgres
+#  Imported Infrastructure: Postgres + PgAdmin
 # =====================================================
 services:
   postgres:
     image: postgres:15-bullseye
 
-    container_name: stripeinsights-postgres
+    container_name: countinghouse-postgres
 
     environment:
         - POSTGRES_USER=${POSTGRES_USER}
         - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
         - POSTGRES_DB=${POSTGRES_DB}
 
-    ports:
-        - '5432:5432'
 
+    # ports opened in dev
     volumes:
         - postgres-data:/var/lib/posgresql/data 
 
@@ -26,16 +25,16 @@ services:
       retries: 5
       start_period: 5s
 
+
     networks:
         - private-network
-        - public-network  # enables us to use alembic via localhost (dev only)
 
   
   
   pgadmin:
     image: dpage/pgadmin4:latest    # latest coz its UI
 
-    container_name: stripeinsights-pgadmin
+    container_name: countinghouse-pgadmin
 
     environment:
       - PGADMIN_DEFAULT_EMAIL=${PGADMIN_DEFAULT_EMAIL}  
@@ -59,18 +58,19 @@ services:
 
 volumes:
   postgres-data:
-    name: stripeinsights-postgres
+    name: countinghouse-postgres
 
   pgadmin-data:
-    name: stripeinsights-pgadmin
+    name: countinghouse-pgadmin
 
 
 
 
 networks:
   public-network:
-    name: stripeinsights-network     # docker network create
+    name: countinghouse-network     # docker network create
 
   private-network:
     internal: true
-    name: stripeinsights-private-network
+    name: countinghouse-private-network
+    

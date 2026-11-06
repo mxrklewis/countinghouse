@@ -1,5 +1,5 @@
 """
-StripeInsights: Data Mapping and Transformation
+Counting House: Data Mapping and Transformation
 
 From stripe api object (dict) -> table row(s)
 

@@ -1,5 +1,5 @@
 """
-StripeInsights: FX loader
+Counting House: FX loader
 
 Builds an FxConverter from the fx_rates table.
 

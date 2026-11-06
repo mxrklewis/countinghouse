@@ -1,5 +1,5 @@
 """
-StripeInsights: Database Session and Access
+Counting House: Database Session and Access
 
 - tenant_tx(tenant_id)  -> transaction scoped to ONE tenant (row level security enforces it)
 - admin_tx()            -> transaction without a tenant (tenants table, scheduler lookups)

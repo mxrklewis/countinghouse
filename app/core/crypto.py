@@ -1,5 +1,5 @@
 """
-StripeInsights: Field level Cryptography
+Counting House: Field level Cryptography
 
 One MASTER_KEY, purpose-bound subkeys (HKDF):
   encrypt/decrypt  -> fernet (names, emails, phones, stripe api keys)

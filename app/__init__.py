@@ -1,5 +1,5 @@
 """
-StripeInsights App
+Counting House App
 """
 
 from app.core.config import settings

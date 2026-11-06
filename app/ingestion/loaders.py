@@ -1,5 +1,5 @@
 """
-StripeInsights: Transform and Load (upsert) a batch of stripe objects to DB
+Counting House: Transform and Load (upsert) a batch of stripe objects to DB
 
 - every upsert is idempotent (ON CONFLICT DO UPDATE) so statuses keep up with stripe
 - customers keep their internal uuid on update

@@ -1,0 +1,33 @@
+# =====================================================
+#  Environment: Dev only overrides
+# =====================================================
+services:
+  app:
+    volumes:
+      - ./app:/code/app
+      - ./config:/code/config
+      - ./tools:/code/tools
+      - ./sql:/code/sql
+
+    command: uvicorn app.api.main:app --host 0.0.0.0 --port 8000 --reload 
+
+
+  scheduler:
+    volumes:
+      - ./app:/code/app
+      - ./config:/code/config
+      - ./tools:/code/tools
+      - ./sql:/code/sql
+
+
+  postgres:
+    ports:
+        - '5432:5432'
+
+    networks:
+        - public-network  # enables us to use alembic via localhost (dev only)
+
+
+networks:
+  public-network:
+    name: countinghouse-network

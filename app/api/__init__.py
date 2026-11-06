@@ -1,3 +1,3 @@
 """
-StripeInsights: Main API
+Counting House: Main API
 """

@@ -1,8 +1,8 @@
-# StripeInsights
+# The Counting House
 
 ## What it is
 
-StripeInsights turns an organization's Stripe account into a daily list of who needs attention and why. An organization connects a read-only Stripe key, and StripeInsights ingests its customers, subscriptions, invoices and charges,calculates MRR, payment health and churn risk for every customer, groups customers into accounts and produces a ranked set of prioritized alerts (every morning), each with a reason and a recommended action, all served through a REST API.
+Counting House turns an organization's Stripe account into a daily list of who needs attention and why. An organization connects a read-only Stripe key, and Counting House ingests its customers, subscriptions, invoices and charges,calculates MRR, payment health and churn risk for every customer, groups customers into accounts and produces a ranked set of prioritized alerts (every morning), each with a reason and a recommended action, all served through a REST API.
 
 ```
 Stripe API → PostgreSQL → accounts → daily snapshots → alerts and reports → REST API
@@ -19,23 +19,23 @@ It answers the questions a finance or customer-success team asks every day:
 - **What should we do first?** A ranked action plan, built from the day's alerts.
 
 
-The full reasoning, known gaps, and design decisions are in [StripeInsights: The Architecture](docs/ARCHITECTURE.md).
+The full reasoning, known gaps, and design decisions are in [Counting House: The Architecture](docs/ARCHITECTURE.md).
 
 **Stack:** Python 3.12 · FastAPI · SQLAlchemy 2 · PostgreSQL 16 · pandas · Prefect 3 · Stripe API · Docker Compose
 
 
 ## Live Demo
  
-Skip the personal setup. See StripeInsights in action and find out who to reach out to this morning, and what to do about it.
+Skip the personal setup. See Counting House in action and find out who to reach out to this morning, and what to do about it.
  
-**-> [Open the live app](https://stripeinsights.marklewis.me)**
+**-> [Open the live app](https://countinghouse.marklewis.me)**
  
-[![StripeInsights Web](docs/dashboard.png)](https://stripeinsights.marklewis.me)
+[![Counting House Web](docs/dashboard.png)](https://countinghouse.marklewis.me)
  
 *Click the screenshot to open the app.*
 
 
-To checkout the live API, see **[StripeInsights API](https://api-stripeinsights.marklewis.me/docs)**
+To checkout the live API, see **[Counting House API](https://api-countinghouse.marklewis.me/docs)**
 
 
 ## Getting started
@@ -89,7 +89,7 @@ The first start creates `.env` from `.env.example` with placeholder keys. That i
 
 
 ### Clerk setup
-StripeInsights does not store passwords or run sign-up. Clerk does, and the API trusts what Clerk signs.
+Counting House does not store passwords or run sign-up. Clerk does, and the API trusts what Clerk signs.
 
 1. In the Clerk dashboard, copy the **Frontend API URL** into `CLERK_URL` and the JWKS URL into `CLERK_JWKS_ENDPOINT`.
 2. Add a webhook endpoint pointing at `https://<your host>/webhook/clerk` and subscribe it to `user.created`, `user.updated` and `user.deleted`. Copy its signing secret into `CLERK_WEBHOOK_SECRET`.

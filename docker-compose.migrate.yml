@@ -5,7 +5,7 @@ services:
   flyway:
       image: flyway/flyway:10
 
-      container_name: stripeinsights-flyway
+      container_name: countinghouse-flyway
 
       command: migrate
 
@@ -35,8 +35,8 @@ services:
 
 networks:
   public-network:
-    name: stripeinsights-network     # docker network create
+    name: countinghouse-network     # docker network create
 
   private-network:
     internal: true
-    name: stripeinsights-private-network
+    name: countinghouse-private-network

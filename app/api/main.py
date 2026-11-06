@@ -1,5 +1,5 @@
 """
-StripeInsights: FastAPI main entrypoint
+Counting House: FastAPI main entrypoint
 """
 
 from contextlib import asynccontextmanager

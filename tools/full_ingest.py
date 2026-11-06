@@ -1,5 +1,5 @@
 """
-StripeInsights Tool: Re-read everything from Stripe for one tenant
+Counting House Tool: Re-read everything from Stripe for one tenant
 Used when a sync stops with "too many changes".
 
     python tools/full_ingest.py <tenant_id> [charges invoices ...]     (no names = every resource)

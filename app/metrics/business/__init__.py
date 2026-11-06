@@ -1,4 +1,4 @@
 """
-StripeInsights: Business (Tenant) Level Metrics
+Counting House: Business (Tenant) Level Metrics
 """
 

@@ -1,5 +1,5 @@
 """
-StripeInsights: Main Full Pipelines
+Counting House: Main Full Pipelines
 
 The prefect flows and the api both call these, so behaviour is identical wherever it runs.
 

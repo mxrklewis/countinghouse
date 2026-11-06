@@ -1,3 +1,3 @@
 """
-StripeInsights: Alert Rules
+Counting House: Alert Rules
 """

@@ -1,5 +1,5 @@
 """
-StripeInsights: Bulk upserts (for postgres) that understand pandas / numpy values.
+Counting House: Bulk upserts (for postgres) that understand pandas / numpy values.
 """
 
 import json
