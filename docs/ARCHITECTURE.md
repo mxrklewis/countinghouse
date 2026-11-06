@@ -1,4 +1,4 @@
-# Stripe Insights: Architecture
+# Counting House: Architecture
 
 ## In one line
 
@@ -7,7 +7,7 @@ Clerk sign-in → a tenant → Stripe API → Postgres (typed tables) → accoun
 
 ## How data moves
 
-![Counting House Architecture](/docs/architecture.webp)
+![Counting House Architecture](/docs/architecture.png)
 
 A daily run (`pipelines/main.py: run_daily`) is four steps in this order: `ingestion.run_ingestion` → `build_accounts` → `analysis.compute_snapshots` → `alerting.generate_alerts`. Backfill, catch-up and replay reuse the same last two steps.
 

@@ -32,7 +32,7 @@ UTC = timezone.utc
 
 TENANT_ID = '7c1e5b2a-3f4d-4a9e-9b1c-2d8e6f0a1b34'
 TENANT_NAME = 'Maya Okafor'
-CLERK_USER_ID = 'user_3MOLnZoLow58ZloSQm0DdQl3zV2'  # matches test user in Clerk
+CLERK_USER_ID = 'user_3MysMaT8DY89K9mJErJtV7lx44H'  # matches test user in Clerk
 CONNECTION_ID = 'a41f0c9e-5d7b-4e2a-8c13-9f6b2d7e0a55'
 FAKE_RESTRICTED_KEY = 'rk_live_51NxBrightDeskSampleDataNotARealKey0000000000'   # starts with rk_, never works
 
