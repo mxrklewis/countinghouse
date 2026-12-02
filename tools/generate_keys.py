@@ -21,14 +21,14 @@ def generate_key(
 
     match type:
         case 'master' | '1' :
-            return f'st_ins_master_{key}'
+            return f'ch_master_{key}'
         
         case 'admin' | '2' :
-            return f'st_ins_admin_{key}'
+            return f'ch_admin_{key}'
 
         # default
         case _: 
-            return f'st_ins_{key}'
+            return f'ch_live_{key}'
 
 
 
